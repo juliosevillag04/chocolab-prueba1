@@ -22,26 +22,49 @@ ALLOWED_FUNCTIONS = {
     'exp': sp.exp,
 }
 CONSTANTS = {'x': X, 'pi': sp.pi, 'e': sp.E}
-TOKEN_RE = re.compile(r'\s*(?:(\d+(?:\.\d*)?|\.\d+)(?:([eE][+-]?\d+))?|([A-Za-z_]+)|([+\-*/^(),]))')
+TOKEN_RE = re.compile(r'\s*(?:(\d+(?:\.\d*)?|\.\d+)(?:([eE][+-]?\d+))?|(log10(?![A-Za-z_0-9])|[A-Za-z_]+)|([+\-*/^(),]))')
 
 class EntradaInvalida(ValueError):
     """Error claro para el usuario, sin mostrar trazas internas."""
 
 
-def latex_a_texto(raw: str) -> str:
+def normalizar_notacion(raw: str) -> str:
+    """Quita presentación de MathLive, conservando los operadores matemáticos."""
+    raw = re.sub(r'\\(?:left|right|mleft|mright)\b', '', raw)
+    raw = re.sub(r'\\(?:,|;|!|:| |quad\b|qquad\b|thinspace\b|enspace\b)', ' ', raw)
+    raw = re.sub(r'\\(?:differentialD|diffD)\b\s*(?:\{\s*\})?', 'd', raw)
+    raw = re.sub(r'\\(?:exponentialE)\b\s*(?:\{\s*\})?', 'e', raw)
+    raw = raw.translate(str.maketrans({'ⅆ':'d','ⅇ':'e','⋅':'*','·':'*','−':'-','×':'*','÷':'/'}))
+    # MathLive puede agrupar las letras de una diferencial en un átomo.
+    for _ in range(8):
+        new = re.sub(r'\\(?:mathrm|mathit|mathord|mathnormal|text|mathsf)\s*\{\s*([a-zA-Z]+|d\s+[xyut])\s*\}', lambda m: ''.join(m[1].split()), raw)
+        if new == raw: break
+        raw = new
+    raw = re.sub(r'\\(?:tfrac)\b', r'\\frac', raw)
+    raw = re.sub(r'\\(?:div)\b', '/', raw)
+    raw = re.sub(r'\\(?:lvert|rvert|vert)\b', '|', raw)
+    raw = re.sub(r'(\\(?:ln|log))\s*\|([^|]+)\|', r'\1(abs(\2))', raw)
+    raw = re.sub(r'\|([^|]+)\|', r'abs(\1)', raw)
+    raw = re.sub(r'\\(?:log)\s*_\s*(?:\{10\}|10)(?!\d)', ' log10 ', raw)
+    raw = re.sub(r'\\(?:log)\s*_\s*\{\s*\}', r'\\log', raw)
+    return raw
+
+
+def latex_a_texto(raw: str, *, max_length: int = 320) -> str:
     """Convierte el subconjunto de LaTeX necesario para el teclado MathLive."""
     raw = str(raw or '').strip()
-    if len(raw) > 320:
-        raise EntradaInvalida('La ecuación es demasiado larga (máximo 320 caracteres).')
+    if len(raw) > max_length:
+        raise EntradaInvalida(f'La ecuación es demasiado larga (máximo {max_length} caracteres).')
     raw = re.sub(r'^\s*f\s*\(\s*x\s*\)\s*=\s*', '', raw, flags=re.I)
-    raw = raw.replace('−', '-').replace('×', '*').replace('÷', '/')
-    raw = raw.replace('π', 'pi').replace('√', 'sqrt')
-    raw = raw.replace('\\left', '').replace('\\right', '')
-    raw = raw.replace('\\cdot', '*').replace('\\times', '*')
-    raw = raw.replace('\\pi', 'pi').replace('\\mathrm{e}', 'e')
+    raw = normalizar_notacion(raw)
+    raw = re.sub(r'√\s*([xyut]|\d+(?:\.\d+)?)', r'sqrt(\1)', raw)
+    raw = raw.replace('π', ' pi ').replace('√', 'sqrt')
+    raw = re.sub(r'\\(?:cdot|times)\b', '*', raw)
+    raw = re.sub(r'\\pi\b', ' pi ', raw)
     raw = raw.replace('\\operatorname{', '\\fn{')
     # El lector reconoce grupos anidados, sin ejecutar texto de la expresión.
     def group(s: str, start: int, opener='{', closer='}'):
+        while start < len(s) and s[start].isspace(): start += 1
         if start >= len(s) or s[start] != opener:
             raise EntradaInvalida('Faltan llaves o paréntesis en la fórmula.')
         depth = 1
@@ -50,11 +73,53 @@ def latex_a_texto(raw: str) -> str:
             if s[i] == closer: depth -= 1
             if depth == 0: return s[start+1:i], i+1
         raise EntradaInvalida('Hay llaves o paréntesis sin cerrar.')
+    def integral(s, start, depth):
+        i = start
+        limits = {}
+        while True:
+            while i < len(s) and s[i].isspace(): i += 1
+            if i == len(s) or s[i] not in '_^': break
+            kind = s[i]; i += 1
+            while i < len(s) and s[i].isspace(): i += 1
+            if i == len(s): raise EntradaInvalida('Completa los límites de la integral.')
+            if s[i] == '{': val, i = group(s,i)
+            else: val, i = s[i], i+1
+            if kind in limits: raise EntradaInvalida('Hay límites de integración repetidos.')
+            limits[kind] = val.strip()
+        if not any(limits.values()): limits = {}
+        if limits and (set(limits) != {'_', '^'} or not all(limits.values())):
+            raise EntradaInvalida('Completa ambos límites de la integral o deja ambos vacíos.')
+        # El diferencial debe cerrar la integral al nivel actual, no dentro de
+        # una fracción o paréntesis del integrando.
+        j, nesting = i, 0
+        while j < len(s):
+            c = s[j]
+            if c in '{([': nesting += 1
+            elif c in '})]':
+                if not nesting: break
+                nesting -= 1
+            if not nesting:
+                m = re.match(r'd\s*([xyut])(?![A-Za-z_])', s[j:])
+                if m:
+                    body = s[i:j].strip()
+                    if not body: raise EntradaInvalida('Escribe el integrando antes del diferencial.')
+                    args = [convert(body,depth+1), m[1]]
+                    if limits: args.extend(convert(limits[k],depth+1) for k in ('_', '^'))
+                    return 'int(' + ','.join(args) + ')', j + m.end()
+                if c in '=;': break
+                if s.startswith('\\int',j) or c == '∫':
+                    raise EntradaInvalida('Para integrar varias veces, escribe cada integral por separado.')
+            j += 1
+        raise EntradaInvalida('Completa la integral con su diferencial (dx, dy, dt o du).')
+
     def convert(s: str, depth=0) -> str:
         if depth > 14: raise EntradaInvalida('La ecuación tiene demasiados niveles de anidamiento.')
         out, i = [], 0
         while i < len(s):
-            if s.startswith('\\frac', i) or s.startswith('\\dfrac', i):
+            if re.match(r'\\int(?![a-zA-Z])', s[i:]) or s[i]=='∫':
+                result,i=integral(s,i+(4 if s[i]=='\\' else 1),depth)
+                out.append(result)
+            elif s.startswith('\\frac', i) or s.startswith('\\dfrac', i):
                 i += 6 if s.startswith('\\dfrac', i) else 5
                 a,i = group(s,i)
                 b,i = group(s,i)
@@ -62,6 +127,7 @@ def latex_a_texto(raw: str) -> str:
             elif s.startswith('\\sqrt',i):
                 i += 5
                 degree = None
+                while i < len(s) and s[i].isspace(): i += 1
                 if i < len(s) and s[i] == '[':
                     degree,i = group(s,i,'[',']')
                 b,i = group(s,i)
@@ -71,21 +137,32 @@ def latex_a_texto(raw: str) -> str:
             elif s.startswith('\\fn',i):
                 i += 3
                 fun,i=group(s,i)
-                out.append(fun)
+                out.append(' '+fun+' ')
             elif s[i] == '\\':
                 match = re.match(r'\\([a-zA-Z]+)',s[i:])
                 if not match: raise EntradaInvalida('Símbolo matemático no admitido.')
                 name=match.group(1)
-                names={'sin':'sin','cos':'cos','tan':'tan','ln':'ln','log':'log','arcsin':'asin','arccos':'acos','arctan':'atan','exp':'exp','operatorname':'', 'cdot':'*','times':'*'}
+                names={'sin':'sin','cos':'cos','tan':'tan','ln':'ln','log':'log','arcsin':'asin','arccos':'acos','arctan':'atan','exp':'exp','sec':'sec','csc':'csc','cot':'cot','sen':'sen','tg':'tg','operatorname':'', 'cdot':'*','times':'*'}
                 if name not in names: raise EntradaInvalida(f'El comando \\{name} no está admitido en Choco Lab.')
-                out.append(names[name]);i+=len(match.group(0))
+                val=names[name]
+                out.append(' '+val+' ' if val.isalpha() else val);i+=len(match.group(0))
             elif s[i]=='{':
                 inner,i=group(s,i)
                 out.append('('+convert(inner,depth+1)+')')
             else:
                 out.append(s[i]);i+=1
         return ''.join(out)
-    return convert(raw)
+    result = convert(raw)
+    # Funciones sin paréntesis: un argumento atómico (posiblemente una potencia).
+    # sin^2 x significa (sin x)^2; sin x^2 significa sin(x^2).
+    atom = r'(?:[xyut]|pi|e|\d+(?:\.\d+)?)'
+    power = r'(?:\s*\^\s*(?:\([+-]?\d+(?:\.\d+)?\)|[+-]?\d+(?:\.\d+)?))?'
+    funcs = r'(?:sin|sen|cos|tan|tg|ln|log10|log(?!10)|exp|sec|csc|cot|asin|acos|atan)'
+    result = re.sub(r'(?<![A-Za-z_])(sin|sen|cos|tan|tg|sec|csc|cot)\s*\^\s*(\([2-9]\)|[2-9])\s*('+atom+power+r')(?![A-Za-z_\d.]|\s*\^)',
+                    r'(\1(\3))^\2', result)
+    result = re.sub(r'(?<![A-Za-z_])('+funcs+r')\s*('+atom+power+r')(?![A-Za-z_\d.]|\s*\^)',
+                    r'\1(\2)', result)
+    return result
 
 
 class SafeParser:
@@ -108,6 +185,9 @@ class SafeParser:
         self.tokens.append(('EOF',''))
         self.i=0
         self.steps=0
+        # Conservar las restricciones de la fórmula escrita aunque SymPy
+        # simplifique factores (p. ej. x/x o tan(x)/tan(x)).
+        self.restricciones=[]
     def at(self,t): return self.tokens[self.i][0]==t
     def pop(self,t=None):
         value=self.tokens[self.i]
@@ -132,6 +212,8 @@ class SafeParser:
             if self.at('*') or self.at('/'):
                 op=self.pop()
                 w=self.unary()
+                if op=='/':
+                    self.restricciones.append(sp.Pow(w,-1,evaluate=False))
                 v=v*w if op=='*' else v/w
             elif self.at('number') or self.at('name') or self.at('('):
                 v=v*self.unary()  # multiplicación implícita: 2x y 2(x+1)
@@ -152,18 +234,91 @@ class SafeParser:
                     if abs(ev)>30: raise EntradaInvalida('Los exponentes deben tener magnitud menor o igual que 30.')
                 except (ValueError,TypeError,OverflowError):
                     raise EntradaInvalida('Exponente inválido.')
+            if exponent.is_integer is not True or exponent.is_nonnegative is not True:
+                self.restricciones.append(sp.Pow(base,exponent,evaluate=False))
             base=base**exponent
         return base
+    def integral(self):
+        """Integrales elementales acotadas: no se ejecuta texto ni CAS arbitrario."""
+        self.pop('(')
+        mark = len(self.restricciones)
+        expr = self.sum()
+        guards = self.restricciones[mark:]
+        del self.restricciones[mark:]
+        self.pop(',')
+        name = self.pop('name')
+        variable = getattr(self, 'names', CONSTANTS).get(name)
+        if not isinstance(variable, sp.Symbol) or name not in ('x','y','t','u'):
+            raise EntradaInvalida('Indica una variable de integración válida.')
+        bounds = None
+        if self.at(','):
+            self.pop(','); lower = self.sum(); self.pop(','); upper = self.sum()
+            bounds = (lower, upper)
+        self.pop(')')
+        if expr.count_ops() > 50 or expr.has(sp.zoo,sp.nan,sp.oo,sp.I):
+            raise EntradaInvalida('La integral debe ser elemental y de complejidad moderada.')
+        def primitive(term):
+            if not term.has(variable): return term*variable
+            if term.is_Add: return sp.Add(*(primitive(a) for a in term.args))
+            coef, part = term.as_independent(variable, as_Add=False)
+            if coef != 1: return coef*primitive(part)
+            if part == variable: return variable**2/2
+            if part.is_Pow and part.exp.is_Rational and abs(part.exp)<=30:
+                arg, power = part.args
+                slope = sp.diff(arg, variable)
+                if slope.is_number and slope.is_zero is False and slope.is_real is True:
+                    if power == -1: return sp.log(sp.Abs(arg))/slope
+                    return arg**(power+1)/(slope*(power+1))
+            if part.func in (sp.exp,sp.sin,sp.cos,sp.tan,sp.log):
+                arg = part.args[0]; slope = sp.diff(arg,variable)
+                if slope.is_number and slope.is_zero is False and slope.is_real is True:
+                    if part.func == sp.exp: return part/slope
+                    if part.func == sp.sin: return -sp.cos(arg)/slope
+                    if part.func == sp.cos: return sp.sin(arg)/slope
+                    if part.func == sp.tan: return -sp.log(sp.Abs(sp.cos(arg)))/slope
+                    if part.func == sp.log: return (arg*sp.log(arg)-arg)/slope
+            if part.is_polynomial(variable):
+                poly = sp.Poly(part,variable)
+                if poly.degree() <= 30:
+                    return sp.Add(*(c*variable**(n[0]+1)/(n[0]+1) for n,c in poly.terms()))
+            raise EntradaInvalida('Esta integral no es elemental dentro de las formas admitidas. Escribe su resultado explícito.')
+        result = primitive(expr)
+        if bounds is None:
+            self.restricciones.extend(guards)
+            return result  # primitiva con C=0; el método EDO añade sus constantes.
+        a,b = bounds
+        if any(q.has(sp.zoo,sp.nan,sp.oo,sp.I) for q in bounds):
+            raise EntradaInvalida('Los límites de integración deben ser reales y finitos.')
+        if guards or expr.has(sp.tan,sp.log) or any(p.exp.is_nonnegative is not True or p.exp.is_integer is not True for p in expr.atoms(sp.Pow) if p.base.has(variable)):
+            if not all(q.is_real is True and q.is_finite is True and q.is_number for q in bounds):
+                raise EntradaInvalida('Para esta integral usa límites numéricos en un intervalo continuo.')
+            try:
+                from sympy.calculus.util import continuous_domain
+                interval=sp.Interval(sp.Min(a,b),sp.Max(a,b))
+                for item in (expr,*guards):
+                    if interval.is_subset(continuous_domain(item,variable,sp.S.Reals)) is not True:
+                        raise ValueError()
+            except (NotImplementedError,ValueError,TypeError):
+                raise EntradaInvalida('No se puede certificar la continuidad en los límites de integración.') from None
+        value = result.subs(variable,b)-result.subs(variable,a)
+        if value.has(sp.zoo,sp.nan,sp.oo,sp.I):
+            raise EntradaInvalida('La integral no tiene un valor real finito.')
+        return value
+
     def atom(self):
         if self.at('number'): return self.pop()
         if self.at('('):
             self.pop();out=self.sum();self.pop(')');return out
         if self.at('name'):
             name=self.pop()
+            if name == 'int': return self.integral()
             if name in ALLOWED_FUNCTIONS:
                 if not self.at('('):raise EntradaInvalida(f'Escribe {name}(...) con paréntesis.')
                 self.pop('(');arg=self.sum();self.pop(')')
-                return ALLOWED_FUNCTIONS[name](arg)
+                resultado=ALLOWED_FUNCTIONS[name](arg)
+                if name in ('tan','tg','ln','log','log10','asin','acos','sqrt','raiz'):
+                    self.restricciones.append(resultado)
+                return resultado
             if name not in CONSTANTS:
                 raise EntradaInvalida(f'Variable o función desconocida: «{name}». Solo se admite x.')
             return CONSTANTS[name]
@@ -175,10 +330,21 @@ class Funcion:
     texto: str
     expr: sp.Expr
     evaluador: object
+    restricciones: tuple = ()
+    evaluadores_dominio: tuple = ()
     def en(self, xx: float):
         try:
             with np.errstate(all='ignore'):
-                v=self.evaluador(float(xx))
+                punto=float(xx)
+                # Comprobar restricciones de la expresión original, incluso
+                # cuando una simplificación haya ocultado una división por cero.
+                for tipo,evaluar in self.evaluadores_dominio:
+                    dato=evaluar(punto)
+                    if np.iscomplexobj(dato) or not math.isfinite(float(dato)):
+                        return None
+                    if tipo=='polo_tan' and abs(float(dato))<=4*np.finfo(float).eps:
+                        return None
+                v=self.evaluador(punto)
             if isinstance(v,complex):
                 if abs(v.imag)>1e-10: return None
                 v=v.real
@@ -187,29 +353,79 @@ class Funcion:
             return v
         except (ValueError,OverflowError,ZeroDivisionError,TypeError, FloatingPointError):
             return None
+    def estado_continuidad(self,a,b):
+        """True: demostrado; False: exclusión demostrada; None: indeterminado.
+
+        Se consulta el dominio directamente sobre el intervalo ACOTADO. En
+        R completo, SymPy suele devolver ImageSet periódicos y no sabe si
+        [a,b] es subconjunto (por ejemplo con 1/tan(x)). Nunca se considera
+        que un muestreo de valores finitos demuestre continuidad.
+        """
+        return _estado_continuidad(self.expr,self.restricciones,float(a),float(b))
+
     def continuidad(self,a,b):
-        # Comprobación simbólica de continuidad, conservadora cuando SymPy no determina el dominio.
+        # Mantener la interfaz booleana utilizada por la búsqueda automática.
+        return self.estado_continuidad(a,b) is True
+
+
+@lru_cache(maxsize=4096)
+def _estado_continuidad(expr,restricciones,a,b):
+    intervalo=sp.Interval(sp.Rational(a),sp.Rational(b))
+    # Revisar también las operaciones internas: continuous_domain(1/tan(x))
+    # puede omitir los polos de tan(x), donde la fórmula original no existe.
+    operaciones=list(dict.fromkeys((expr,*restricciones,*(
+        nodo for nodo in sp.preorder_traversal(expr) if nodo.func==sp.tan))))
+    indeterminado=False
+    for operacion in operaciones:
         try:
-            domain=sp.calculus.util.continuous_domain(self.expr,X,sp.S.Reals)
-            is_continuous=sp.Interval(float(a),float(b)).is_subset(domain)
-            return bool(is_continuous)
+            if operacion.has(sp.zoo,sp.nan,sp.oo,-sp.oo,sp.I):
+                return False
+            dominio=sp.calculus.util.continuous_domain(operacion,X,intervalo)
+            if dominio==intervalo:
+                continue
+            excluidos=intervalo-dominio
+            if excluidos.is_empty is False:
+                return False
+            if excluidos.is_empty is True:
+                continue
+            pertenece=intervalo.is_subset(dominio)
+            if pertenece is False:
+                return False
+            if pertenece is not True:
+                indeterminado=True
         except Exception:
-            return False
+            indeterminado=True
+    return None if indeterminado else True
+
+
+def _validar_continuidad(f,a,b):
+    estado=f.estado_continuidad(a,b)
+    if estado is False:
+        raise EntradaInvalida('La función no está definida o no es continua en todo [a, b]. El intervalo contiene una restricción del dominio. Selecciona otro intervalo.')
+    if estado is None:
+        raise EntradaInvalida('No se pudo certificar la continuidad de la función en [a, b]. Esto no significa necesariamente que sea discontinua. Prueba un intervalo más pequeño.')
 
 
 @lru_cache(maxsize=256)
 def crear_funcion(texto: str) -> Funcion:
     normal=latex_a_texto(texto)
-    expression=SafeParser(normal).parse()
+    parser=SafeParser(normal)
+    expression=parser.parse()
     if not expression.free_symbols.issubset({X}):
         raise EntradaInvalida('Solo puedes utilizar la variable x.')
     if expression.has(sp.zoo,sp.nan,sp.oo,-sp.oo,sp.I):
         raise EntradaInvalida('La función contiene valores no reales o indefinidos.')
     try:
         fn=sp.lambdify(X,expression,modules=[{'Abs':abs},'numpy'])
+        restricciones=tuple(dict.fromkeys(parser.restricciones))
+        evaluadores=[]
+        for nodo in restricciones:
+            evaluadores.append(('dominio',sp.lambdify(X,nodo,modules=[{'Abs':abs},'numpy'])))
+            if nodo.func==sp.tan:
+                evaluadores.append(('polo_tan',sp.lambdify(X,sp.cos(nodo.args[0]),'numpy')))
     except Exception:
         raise EntradaInvalida('No se puede evaluar esa expresión.')
-    return Funcion(normal,expression,fn)
+    return Funcion(normal,expression,fn,restricciones,tuple(evaluadores))
 
 
 def numero(v,nombre, lo=-1e5,hi=1e5):
@@ -226,8 +442,7 @@ def biseccion(f:Funcion,a,b,tol=0.0001,max_it=100):
     if a>=b: raise EntradaInvalida('El límite a debe ser menor que b.')
     fa=f.en(a);fb=f.en(b)
     if fa is None or fb is None:raise EntradaInvalida('La función no está definida en uno de los extremos.')
-    if not f.continuidad(a,b):
-        raise EntradaInvalida('La función no es continua en todo [a, b] o no se puede demostrar su continuidad. Selecciona otro intervalo.')
+    _validar_continuidad(f,a,b)
     rows=[]
     if abs(fa)<1e-13: return {'raiz':a,'filas':rows,'iteraciones':0,'residuo':abs(fa),'cota':0.,'motivo':'El extremo a ya es una raíz.','a_inicial':a,'b_inicial':b}
     if abs(fb)<1e-13: return {'raiz':b,'filas':rows,'iteraciones':0,'residuo':abs(fb),'cota':0.,'motivo':'El extremo b ya es una raíz.','a_inicial':a,'b_inicial':b}
@@ -269,8 +484,7 @@ def regla_falsa(f: Funcion, a, b, tol=0.0001, max_it=200):
     fa, fb = f.en(a), f.en(b)
     if fa is None or fb is None:
         raise EntradaInvalida('La función no está definida en uno de los extremos.')
-    if not f.continuidad(a, b):
-        raise EntradaInvalida('La función no es continua en todo [a, b] o no se puede demostrar su continuidad. Selecciona otro intervalo.')
+    _validar_continuidad(f,a,b)
 
     inicio_a, inicio_b = a, b
     filas = []

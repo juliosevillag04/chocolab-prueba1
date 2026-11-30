@@ -4,12 +4,80 @@
   const $ = id => document.getElementById(id);
    const state = {view:'home',method:'biseccion',theme:'light',mode:'auto',candidates:[],selectedCandidate:null,
     preview:null,solution:null,selectedStep:null,clickStage:0,mathLive:false,formulaLast:'',firstPreview:true,plotView:'roots',plotRevision:0};
+  const calculusKeys=[['∫','INT'],['∫ₐᵇ','INT_DEF'],['∫ d□','INT_VAR']];
   const keyboardKeys = {
     basic:[['x','x'],['y','y'],['π','pi'],['e','e'],['7','7'],['8','8'],['9','9'],['×','*'],['÷','/'],['x²','^2'],['xⁿ','^'],['√','sqrt('],['|x|','abs('],['4','4'],['5','5'],['6','6'],['+','+'],['−','-'],['(', '('],[')', ')'],['1','1'],['2','2'],['3','3'],['0','0'],['.','.'],['⌫','BACK'],['Limpiar','CLEAR']],
     functions:[['sen','sin('],['cos','cos('],['tg','tan('],['arcsen','asin('],['arccos','acos('],['arctg','atan('],['ln','ln('],['log','log('],['eˣ','exp('],['√x','sqrt('],['x³','^3'],['π','pi'],['x','x'],['(', '('],[')', ')'],['÷','/'],['×','*'],['⌫','BACK']],
     letters:['a','b','c','d','e','f','g','h','i','j','k','l','m','n','o','p','q','r','s','t','u','v','w','x','y','z'].map(k=>[k,k]),
-    symbols:[['+','+'],['−','-'],['×','*'],['÷','/'],['^','^'],['(', '('],[')', ')'],['.','.'],[',',','],['π','pi'],['√','sqrt('],['=','='],['⌫','BACK'],['Limpiar','CLEAR']]
+    symbols:[['+','+'],['−','-'],['×','*'],['÷','/'],['^','^'],['(', '('],[')', ')'],['.','.'],[',',','],['π','pi'],['√','sqrt('],['=','='],['⌫','BACK'],['Limpiar','CLEAR']],
+    integrals:[...calculusKeys,['dx','dx'],['x','x'],['^','^'],['√','sqrt('],['π','pi'],['sen','sin('],['cos','cos('],['eˣ','exp('],['+','+'],['−','-'],['×','*'],['÷','/'],['(', '('],[')', ')'],['0','0'],['1','1'],['2','2'],['3','3'],['4','4'],['5','5'],['6','6'],['7','7'],['8','8'],['9','9'],['.','.'],['⌫','BACK'],['Limpiar','CLEAR']]
   };
+  for(const tab of ['basic','functions','symbols','letters']) keyboardKeys[tab].push(...calculusKeys.slice(0,2));
+  const keyboardLatex={'pi':'\\pi','sqrt(':'\\sqrt{#0}','sin(':'\\sin(#0)','cos(':'\\cos(#0)',
+          'tan(':'\\tan(#0)','ln(':'\\ln(#0)','log(':'\\log(#0)','exp(':'e^{#0}',
+          'abs(':'\\left|#0\\right|','asin(':'\\arcsin(#0)','acos(':'\\arccos(#0)','atan(':'\\arctan(#0)',
+          'INT':'\\int #0\\,\\mathrm{d}x','INT_DEF':'\\int_{#?}^{#?} #0\\,\\mathrm{d}x','INT_VAR':'\\int #0\\,\\mathrm{d}#?',
+          'x':'x','^2':'^{2}','^3':'^{3}','^':'^{#0}','*':'\\cdot','/':'\\frac{#@}{#0}'};
+  function derivativeNumerator(latex){
+    const plain=latex.replace(/\\(?:differentialD|diffD)\b\s*(?:\{\})?/g,'d')
+      .replace(/\\(?:mathord|mathrm|mathit|mathnormal)\s*\{\s*([a-zA-Z\s]+)\s*\}/g,'$1')
+      .replace(/\s+/g,'');
+    const m=/^d(?:\^\{?([2-8])\}?)?([yu])$/.exec(plain);
+    return m?'d'+(m[1]?'^{'+m[1]+'}':'')+m[2]:null;
+  }
+  function insertDerivativeFraction(mf){
+    // Buscar solo la diferencial inmediatamente a la izquierda del cursor.
+    // Si no coincide se deja que MathLive inserte su fracción ordinaria.
+    if(!mf.selectionIsCollapsed||typeof mf.getValue!=='function'||!Number.isInteger(mf.position))return false;
+    const end=mf.position;
+    for(let start=Math.max(0,end-14);start<end;start++){
+      let numerator;
+      try{numerator=derivativeNumerator(mf.getValue(start,end,'latex'));}catch(_){continue;}
+      if(!numerator)continue;
+      mf.selection={ranges:[[start,end]],direction:'forward'};
+      mf.insert('\\frac{'+numerator+'}{#?}',{format:'latex',selectionMode:'placeholder'});
+      return true;
+    }
+    return false;
+  }
+  function exitCompletedDerivative(mf,value){
+    // Al terminar una derivada, =, + y − pertenecen a la ecuación, no
+    // al denominador. No se toca una fracción aritmética ordinaria.
+    if(!['=','+','-','*'].includes(value)||!mf.selectionIsCollapsed||
+       !Number.isInteger(mf.position)||!Number.isInteger(mf.lastOffset)||
+       mf.position>=mf.lastOffset||mf.lastOffset-mf.position>3)return;
+    const latex=mf.value.replace(/\\(?:differentialD|diffD)\b\s*(?:\{\})?/g,'d')
+      .replace(/\\(?:mathord|mathrm|mathit|mathnormal)\s*\{\s*([a-zA-Z\s]+)\s*\}/g,'$1')
+      .replace(/\s+/g,'');
+    if(/\\(?:dfrac|tfrac|frac)\{d(?:\^\{?[2-8]\}?)?[yu]\}\{d[xt](?:\^\{?[2-8]\}?)?\}$/.test(latex)){
+      mf.position=mf.lastOffset;
+    }
+  }
+  function configureMathEditor(mf, edo=false){
+    mf.mathVirtualKeyboardPolicy='manual';
+    const shortcuts={...mf.inlineShortcuts,sen:'\\sin',tg:'\\tan',log:'\\log',int:'\\int', '∫':'\\int'};
+    if(edo){
+      // Las cuatro diferenciales son un átomo completo: al pulsar / MathLive
+      // conserva ambas letras como numerador. Se pueden editar con las flechas.
+      for(const name of ['dx','dy','dt','du']) shortcuts[name]='\\mathord{'+name+'}';
+    }
+    mf.inlineShortcuts=shortcuts;
+    if(edo)mf.addEventListener('keydown',event=>{
+      if(!event.ctrlKey&&!event.metaKey&&!event.altKey)exitCompletedDerivative(mf,event.key);
+      if(event.key==='/'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&insertDerivativeFraction(mf)) {
+        event.preventDefault();event.stopImmediatePropagation();
+      }
+    },true);
+  }
+  function plainIntegral(value,selection=''){
+    const body=selection||'()';
+    if(value==='INT')return {text:'∫'+body+' dx',offset:selection?1+selection.length:2};
+    if(value==='INT_DEF')return {text:'∫_{}^{} '+body+' dx',offset:3};
+    if(value==='INT_VAR')return {text:'∫'+body+' d',offset:selection?1+selection.length:2};
+    return null;
+  }
+  // Los módulos comparten las teclas y plantillas de Métodos Numéricos.
+  window.ChocoLabMathKeyboard = {keys:keyboardKeys, latex:keyboardLatex, configure:configureMathEditor, derivativeFraction:insertDerivativeFraction, exitDerivative:exitCompletedDerivative, plainIntegral};
   const escapeHtml = text => String(text).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmt = (val, digits=6) => {
     if (val === null || val === undefined || !Number.isFinite(Number(val))) return '—';
@@ -151,16 +219,12 @@
     if(state.mathLive)$('formula-math').value=str;
   }
   function addKey(value){
-    if(value==='CLEAR'){setFormula('');return;}
+    if(value==='CLEAR'){setFormula('');$(state.mathLive?'formula-math':'formula-plain').dispatchEvent(new Event('input',{bubbles:true}));return;}
     if(state.mathLive){
       const mf=$('formula-math');
       if(value==='BACK') mf.executeCommand('deleteBackward');
       else {
-        const latexMap={'pi':'\\pi','sqrt(':'\\sqrt{#0}','sin(':'\\sin(#0)','cos(':'\\cos(#0)',
-          'tan(':'\\tan(#0)','ln(':'\\ln(#0)','log(':'\\log(#0)','exp(':'e^{#0}',
-          'abs(':'\\left|#0\\right|','asin(':'\\arcsin(#0)','acos(':'\\arccos(#0)','atan(':'\\arctan(#0)',
-          'x':'x','^2':'^{2}','^3':'^{3}','^':'^{#0}','*':'\\cdot','/':'\\frac{#@}{#0}'};
-        mf.insert(latexMap[value]||value, {selectionMode:'placeholder'});
+        mf.insert(keyboardLatex[value]||value, {format:'latex',selectionMode:'placeholder'});
       }
       mf.focus();
     } else {
@@ -170,18 +234,22 @@
         input.value=old.substring(0,first)+old.substring(b);
         input.setSelectionRange(first,first);
       } else {
-        input.value=old.substring(0,a)+value+old.substring(b);
-        input.setSelectionRange(a+value.length,a+value.length);
+        const integral=plainIntegral(value,old.substring(a,b));
+        const text=integral?.text||value,offset=integral?.offset??text.length;
+        input.value=old.substring(0,a)+text+old.substring(b);
+        input.setSelectionRange(a+offset,a+offset);
       }
       input.focus();
+      input.dispatchEvent(new Event('input',{bubbles:true}));
     }
   }
   function fillKeys(tab='basic'){
-    document.querySelectorAll('.key-tab').forEach(b=>b.classList.toggle('active',b.dataset.keys===tab));
+    document.querySelectorAll('#keyboard .key-tab').forEach(b=>b.classList.toggle('active',b.dataset.keys===tab));
     const grid=$('keyboard-grid');grid.replaceChildren();
     for(const [label,value] of keyboardKeys[tab]){
       const btn=document.createElement('button');btn.type='button';btn.className='kbd-key';
       btn.textContent=label;btn.title=`Insertar ${label}`;
+      btn.addEventListener('pointerdown',event=>event.preventDefault());
       btn.addEventListener('click',()=>addKey(value));grid.appendChild(btn);
     }
   }
@@ -194,6 +262,7 @@
       mf.value=$('formula-plain').value;
       mf.setAttribute('virtual-keyboard-mode','manual');
       mf.setAttribute('smart-fence','');
+      configureMathEditor(mf);
       mf.hidden=false;$('formula-plain').hidden=true;
       state.mathLive=true;
       mf.addEventListener('input',()=>{
@@ -700,7 +769,7 @@
       const el=$('keyboard');el.hidden=!el.hidden;
       $('keyboard-toggle').setAttribute('aria-expanded',String(!el.hidden));
     });
-    document.querySelectorAll('.key-tab').forEach(btn=>btn.addEventListener('click',()=>fillKeys(btn.dataset.keys)));
+    document.querySelectorAll('#keyboard .key-tab').forEach(btn=>btn.addEventListener('click',()=>fillKeys(btn.dataset.keys)));
     fillKeys();
     $('preview-btn').addEventListener('click',preview);
     $('focus-roots').addEventListener('click',()=>setPlotView('roots'));

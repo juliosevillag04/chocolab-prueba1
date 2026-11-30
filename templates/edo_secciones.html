@@ -1,0 +1,129 @@
+<section id="view-edo-catalogo" class="view content-view lab-catalog edo-catalog" aria-labelledby="edo-catalog-title" hidden>
+  <nav class="breadcrumb" aria-label="Ruta de EDO"><button data-view="home">Inicio</button><span>/</span><button data-view="complementary">Temas complementarios</button><span>/</span><span>EDO</span></nav>
+  <header class="catalog-hero edo-hero">
+    <div><h1 id="edo-catalog-title" tabindex="-1">Ecuaciones diferenciales <em>ordinarias</em></h1>
+      <p>Escribe la ecuación como en tu cuaderno. Elige un método, sigue el desarrollo y comprueba la solución.</p></div>
+    <div class="edo-hero-equation" aria-hidden="true"><math display="block"><mfrac><mrow><mi>d</mi><mi>y</mi></mrow><mrow><mi>d</mi><mi>x</mi></mrow></mfrac><mo>=</mo><mi>F</mi><mo>(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>)</mo></math></div>
+  </header>
+  <div class="catalog-grid edo-cards">
+    <button type="button" class="catalog-card" data-view="edo-ejercicio" data-edo-group="fundamentos">
+      <span class="catalog-card-symbol" aria-hidden="true">y(x)</span><strong>Fundamentos</strong>
+      <span>Identifica orden, grado y linealidad. Verifica soluciones o integra directamente.</span>
+    </button>
+    <button type="button" class="catalog-card" data-view="edo-ejercicio" data-edo-group="primer">
+      <span class="catalog-card-symbol" aria-hidden="true">y′</span><strong>Primer orden</strong>
+      <span>Separa variables, usa factores integrantes o transforma la ecuación con una sustitución.</span>
+    </button>
+    <button type="button" class="catalog-card" data-view="edo-ejercicio" data-edo-group="segundo">
+      <span class="catalog-card-symbol" aria-hidden="true">y″</span><strong>Segundo orden</strong>
+      <span>Encuentra la solución homogénea y particular. Trabaja con coeficientes constantes y casos de coeficientes variables.</span>
+    </button>
+    <button type="button" class="catalog-card" data-view="edo-ejercicio" data-edo-group="superior">
+      <span class="catalog-card-symbol" aria-hidden="true">y⁽ⁿ⁾</span><strong>Orden superior</strong>
+      <span>Estudia raíces, multiplicidades, superposición y el método del anulador.</span>
+    </button>
+    <button type="button" class="catalog-card" data-view="edo-ejercicio" data-edo-group="modelos">
+      <span class="catalog-card-symbol" aria-hidden="true">f(t)</span><strong>Aplicaciones y modelos</strong>
+      <span>Plantea y resuelve problemas de población, temperatura, tanques, circuitos y vibraciones.</span>
+    </button>
+  </div>
+</section>
+
+<section id="view-edo-ejercicio" class="view content-view edo-work" aria-labelledby="edo-title" hidden>
+  <nav class="breadcrumb" aria-label="Ruta del ejercicio"><button data-view="complementary">Temas complementarios</button><span>/</span><button data-view="edo-catalogo">EDO</button><span>/</span><span id="edo-crumb"></span></nav>
+  <header class="edo-work-heading"><h1 id="edo-title" tabindex="-1"></h1><p id="edo-section-hint"></p></header>
+  <form id="edo-form" class="panel edo-panel edo-form">
+    <div class="edo-form-top">
+      <div><label for="edo-method" id="edo-method-label">Método</label><select id="edo-method" name="method"></select></div>
+      <button type="button" id="edo-example" class="btn btn-secondary">Cargar ejemplo</button>
+    </div>
+    <p id="edo-method-hint" class="edo-help"></p>
+    <div id="edo-equation-fields">
+      <label for="edo-equation">Ecuación diferencial</label>
+      <div class="math-input-wrap edo-editor" data-edo-field="equation">
+      <math-field id="edo-equation-math" class="formula-math" hidden aria-label="Ecuación diferencial" aria-describedby="edo-syntax"></math-field>
+      <textarea id="edo-equation" name="equation" rows="2" maxlength="420" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="edo-syntax"></textarea>
+      <button type="button" class="icon-btn" data-edo-keyboard="equation" aria-controls="edo-keyboard" aria-expanded="false" aria-label="Teclado de la ecuación" title="Teclado matemático">⌨</button>
+      </div>
+      <div class="edo-keypad" role="group" aria-label="Símbolos para la ecuación">
+        <button type="button" data-edo-insert="y′">y′</button><button type="button" data-edo-insert="y″">y″</button><button type="button" data-edo-insert="y‴">y‴</button>
+        <button type="button" data-edo-insert="dy/dx">dy/dx</button><button type="button" data-edo-insert="^2">□²</button>
+        <button type="button" data-edo-insert="sqrt()">√</button><button type="button" data-edo-insert="exp()">eˣ</button>
+        <button type="button" data-edo-insert="sen()">sen</button><button type="button" data-edo-insert="cos()">cos</button>
+        <button type="button" data-edo-insert="ln()">ln</button><button type="button" data-edo-insert="=">=</button>
+      </div>
+      <p id="edo-syntax" class="edo-help">Puedes pegar <code>dy/dx + 2y = x</code>, <code>y'' + 4y = 0</code> o <code>(2xy+1)dx+(x²+2y)dy=0</code>. También puedes añadir <code>; y(0)=1</code> al final.</p>
+      <div class="edo-form-row">
+        <div><label for="edo-conditions">Condiciones <small>Opcional</small></label>
+          <div class="math-input-wrap edo-editor" data-edo-field="conditions">
+          <math-field id="edo-conditions-math" class="formula-math" hidden aria-label="Condiciones iniciales"></math-field>
+          <input id="edo-conditions" name="conditions" maxlength="300" spellcheck="false" placeholder="y(0)=1; y'(0)=0" autocomplete="off">
+          <button type="button" class="icon-btn" data-edo-keyboard="conditions" aria-controls="edo-keyboard" aria-expanded="false" aria-label="Teclado de las condiciones" title="Teclado matemático">⌨</button>
+          </div>
+        </div>
+        <div id="edo-known-wrap" hidden><label for="edo-known" id="edo-known-label"></label>
+          <div class="math-input-wrap edo-editor" data-edo-field="known">
+          <math-field id="edo-known-math" class="formula-math" hidden aria-label="Función o solución conocida" aria-describedby="edo-known-hint"></math-field>
+          <input id="edo-known" name="known" maxlength="320" spellcheck="false" autocomplete="off" aria-describedby="edo-known-hint">
+          <button type="button" class="icon-btn" data-edo-keyboard="known" aria-controls="edo-keyboard" aria-expanded="false" aria-label="Teclado de la solución conocida" title="Teclado matemático">⌨</button>
+          </div>
+          <p id="edo-known-hint" class="edo-help"></p>
+        </div>
+      </div>
+      <div id="edo-keyboard" class="keyboard edo-full-keyboard" hidden>
+        <div class="edo-keyboard-head"><span id="edo-keyboard-target" aria-live="polite">Editando: ecuación diferencial</span><button type="button" id="edo-keyboard-close" class="icon-btn" aria-label="Cerrar teclado" title="Cerrar teclado">×</button></div>
+        <div class="keyboard-tabs" role="group" aria-label="Categorías del teclado EDO">
+          <button type="button" class="key-tab active" data-edo-keys="basic" aria-pressed="true">123</button>
+          <button type="button" class="key-tab" data-edo-keys="functions" aria-pressed="false">f(x)</button>
+          <button type="button" class="key-tab" data-edo-keys="letters" aria-pressed="false">ABC</button>
+          <button type="button" class="key-tab" data-edo-keys="symbols" aria-pressed="false">#&amp;</button>
+          <button type="button" class="key-tab" data-edo-keys="derivatives" aria-pressed="false">EDO · y′</button>
+          <button type="button" class="key-tab" data-edo-keys="integrals" aria-pressed="false" title="Integrales">∫</button>
+        </div>
+        <div id="edo-keyboard-grid" class="keyboard-grid"></div>
+        <p class="edo-help">Usa el teclado físico o estas teclas. La prima (') indica una derivada; separa las condiciones con punto y coma (;). La pestaña ∫ incluye integrales elementales con y sin límites. Sin límites se usa una primitiva con C = 0; el método EDO calcula sus propias constantes.</p>
+      </div>
+    </div>
+    <div id="edo-model-fields" class="edo-model-fields" hidden></div>
+    <div class="edo-form-actions">
+      <button type="submit" class="btn btn-primary" id="edo-submit">Resolver</button>
+      <button type="button" class="btn btn-secondary" id="edo-clear">Limpiar</button>
+      <span id="edo-progress" role="status" aria-live="polite"></span>
+    </div>
+    <p id="edo-error" class="feedback bad" role="alert" hidden></p>
+  </form>
+
+  <div id="edo-results" hidden>
+    <section class="panel edo-panel edo-summary" aria-labelledby="edo-result-title">
+      <div class="edo-summary-head"><h2 id="edo-result-title" tabindex="-1"></h2>
+        <div id="edo-facts" class="edo-facts"></div></div>
+      <div id="edo-original" class="edo-original"></div>
+      <div id="edo-solutions" class="edo-solutions"></div>
+      <div id="edo-notes" class="edo-notes"></div>
+      <nav class="edo-jump" aria-label="Ir a un resultado">
+        <button type="button" data-edo-jump="edo-development">Desarrollo</button>
+        <button type="button" id="edo-go-check" data-edo-jump="edo-verification">Verificación</button>
+        <button type="button" id="edo-go-plot" data-edo-jump="edo-chart-panel">Gráfica</button>
+      </nav>
+    </section>
+    <section id="edo-development" class="panel edo-panel edo-result-panel" aria-labelledby="edo-development-title" tabindex="-1">
+      <h2 id="edo-development-title">Desarrollo paso a paso</h2><ol id="edo-steps" class="edo-steps"></ol>
+    </section>
+    <section id="edo-verification" class="panel edo-panel edo-result-panel" aria-labelledby="edo-check-title" tabindex="-1">
+      <h2 id="edo-check-title">Verificación en la ecuación original</h2><ol id="edo-checks" class="edo-steps edo-checks"></ol>
+    </section>
+    <section id="edo-chart-panel" class="panel edo-panel edo-result-panel" aria-labelledby="edo-chart-title" tabindex="-1">
+      <div class="edo-chart-head"><div><h2 id="edo-chart-title">Gráfica de la solución</h2><p id="edo-plot-hint" class="edo-help"></p></div>
+        <label id="edo-field-toggle"><input type="checkbox" id="edo-field"> Campo de pendientes</label></div>
+      <form class="edo-interval" id="edo-plot-form">
+        <label for="edo-range-a">Desde <input id="edo-range-a" inputmode="text" maxlength="30"></label>
+        <label for="edo-range-b">Hasta <input id="edo-range-b" inputmode="text" maxlength="30"></label>
+        <button type="submit" class="btn btn-secondary" id="edo-resample">Graficar intervalo</button>
+      </form>
+      <p class="feedback bad" id="edo-plot-error" role="alert" hidden></p>
+      <div id="edo-plot" class="edo-plot" role="region" aria-label="Gráfica interactiva"></div>
+    </section>
+    <p id="edo-source" class="edo-source"></p>
+  </div>
+  <button data-view="edo-catalogo" class="back-to-methods edo-back" type="button">← Volver a ecuaciones diferenciales</button>
+</section>

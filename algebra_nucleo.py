@@ -214,7 +214,8 @@ class EvaluadorOriginal:
 
     """Evaluación AST segura y aritmética de Fraction tomadas del código de escritorio."""
 
-    FUNCIONES={"T","det"}
+    FUNCIONES={"T","det","inv"}
+    MAX_EXPONENTE = 20
 
     def __init__(self,objetos):
 
@@ -259,7 +260,10 @@ class EvaluadorOriginal:
             texto
         )
 
-        patron = re.compile(r"(?:\d+(?:\.\d*)?|\.\d+)|[A-Za-z_][A-Za-z0-9_]*|[()+\-*/=]")
+        texto = texto.replace("⁻¹", "^-1")
+        texto = re.sub(r"\^\s*\{\s*([+-]?\s*\d+)\s*\}", r"^(\1)", texto)
+        texto = re.sub(r"\b(?i:inv)(?=\s*\()", "inv", texto)
+        patron = re.compile(r"(?:\d+(?:\.\d*)?|\.\d+)|[A-Za-z_][A-Za-z0-9_]*|\*\*|[()+\-*/=^]")
         tokens = patron.findall(texto)
         resto = patron.sub("", texto)
         if resto.strip():
@@ -289,7 +293,7 @@ class EvaluadorOriginal:
                 es_funcion = anterior in self.FUNCIONES and token == "("
                 if termina and comienza and not es_funcion:
                     resultado.append("*")
-            resultado.append(token)
+            resultado.append("**" if token == "^" else token)
         return "".join(resultado)
 
     def _analizar_lado(self, texto):
@@ -323,7 +327,7 @@ class EvaluadorOriginal:
             return signo + self._etiqueta_nodo(nodo.operand)
         if isinstance(nodo, ast.BinOp):
             simbolo = {
-                ast.Add: "+", ast.Sub: "−", ast.Mult: "·", ast.Div: "÷"
+                ast.Add: "+", ast.Sub: "−", ast.Mult: "·", ast.Div: "÷", ast.Pow: "^"
             }.get(type(nodo.op), "?")
             return f"({self._etiqueta_nodo(nodo.left)} {simbolo} {self._etiqueta_nodo(nodo.right)})"
         if isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Name):
@@ -351,6 +355,10 @@ class EvaluadorOriginal:
             )
 
         if isinstance(nodo, ast.BinOp):
+            if isinstance(nodo.op, ast.Pow):
+                exponente = self._exponente_entero(nodo.right)
+                base = self._evaluar(nodo.left, pasos)
+                return self._potencia_valores(base, exponente, pasos, self._etiqueta_nodo(nodo.left))
             izquierdo = self._evaluar(nodo.left, pasos)
             derecho = self._evaluar(nodo.right, pasos)
             ei = self._etiqueta_nodo(nodo.left)
@@ -367,12 +375,14 @@ class EvaluadorOriginal:
 
         if isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Name):
             if len(nodo.args) != 1 or nodo.keywords:
-                raise ValueError("T(...) y det(...) reciben exactamente un dato.")
+                raise ValueError("T(...), det(...) e inv(...) reciben exactamente un dato.")
             nombre = nodo.func.id
             valor = self._evaluar(nodo.args[0], pasos)
             etiqueta = self._etiqueta_nodo(nodo.args[0])
             if not self._es_matriz(valor):
                 raise ValueError(f"{nombre}(...) requiere una matriz o vector.")
+            if nombre == "inv":
+                return self._invertir_valor(valor, pasos, etiqueta)
             if nombre == "T":
                 resultado = _transponer(valor)
                 pasos.append({
@@ -388,9 +398,63 @@ class EvaluadorOriginal:
                     "ea": etiqueta, "detalle": pasos_det, "transformaciones": transformaciones
                 })
                 return resultado
-            raise ValueError("Solo se admiten las funciones T(...) y det(...).")
+            raise ValueError("Solo se admiten las funciones T(...), det(...) e inv(...).")
 
         raise ValueError("La expresión contiene una construcción no permitida.")
+
+    @classmethod
+    def _exponente_entero(cls, nodo):
+        signo = 1
+        if isinstance(nodo, ast.UnaryOp) and isinstance(nodo.op, (ast.USub, ast.UAdd)):
+            signo = -1 if isinstance(nodo.op, ast.USub) else 1
+            nodo = nodo.operand
+        if not isinstance(nodo, ast.Constant) or type(nodo.value) is not int:
+            raise ValueError("Usa un exponente entero, por ejemplo A^2, A^0 o A^(-1).")
+        n = signo * nodo.value
+        if abs(n) > cls.MAX_EXPONENTE:
+            raise ValueError(f"Usa exponentes entre -{cls.MAX_EXPONENTE} y {cls.MAX_EXPONENTE} para mantener el desarrollo legible.")
+        return n
+
+    def _invertir_valor(self, valor, pasos, etiqueta):
+        if not self._es_matriz(valor) or len(valor) != len(valor[0]):
+            raise ValueError(f"{etiqueta} debe ser una matriz cuadrada para calcular su inversa.")
+        r = invertir_matriz_gauss_jordan(valor)
+        if not r['invertible']:
+            raise ValueError(f"{etiqueta} es singular: no existe su inversa.")
+        pasos.append({"tipo": "inversa", "a": valor, "r": r['inversa'], "ea": etiqueta,
+                      "inversa": {"tipo": "inversa", "nombre": etiqueta, "original": r['matriz_aumentada_inicial'],
+                                  "matriz_original": valor, "pasos": r['pasos'], "resultado": r['inversa'],
+                                  "producto_a_inversa": r['producto_a_inversa'], "producto_inversa_a": r['producto_inversa_a']}})
+        return r['inversa']
+
+    def _potencia_valores(self, base, n, pasos, etiqueta):
+        if not self._es_matriz(base):
+            if base == 0 and n < 0:
+                raise ValueError("Cero no admite exponentes negativos.")
+            if max(base.numerator.bit_length(), base.denominator.bit_length()) * max(1, abs(n)) > 12000:
+                raise ValueError("La potencia produce números demasiado grandes para mostrar el desarrollo.")
+            resultado = base ** n
+            pasos.append({"tipo": "potencia", "a": base, "b": Fraction(n), "r": resultado,
+                          "ea": etiqueta, "eb": str(n), "simbolo": "^"})
+            return resultado
+        filas, columnas = _dimensiones(base)
+        if filas != columnas:
+            raise ValueError(f"{etiqueta} debe ser cuadrada para elevarla a una potencia.")
+        if max(max(v.numerator.bit_length(), v.denominator.bit_length()) for fila in base for v in fila) * max(1, abs(n)) > 12000:
+            raise ValueError("La potencia produce números demasiado grandes para mostrar el desarrollo.")
+        if n == 0 or n == 1:
+            resultado = [[Fraction(int(i == j)) for j in range(filas)] for i in range(filas)] if n == 0 else base
+            pasos.append({"tipo": "potencia", "a": base, "b": Fraction(n), "r": resultado,
+                          "ea": etiqueta, "eb": str(n), "simbolo": "^"})
+            return resultado
+        if n < 0:
+            base = self._invertir_valor(base, pasos, etiqueta)
+            etiqueta = f"({etiqueta})⁻¹"
+        resultado = base
+        for k in range(2, abs(n) + 1):
+            anterior = etiqueta if k == 2 else f"({etiqueta})^{k-1}"
+            resultado = self._multiplicar_valores(resultado, base, pasos, anterior, etiqueta)
+        return resultado
 
     def _sumar_valores(self, a, b, pasos, ea, eb, signo):
         simbolo = "+" if signo == 1 else "−"

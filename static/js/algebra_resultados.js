@@ -117,9 +117,19 @@ function component(p,i,j) {
 function expressionStages(r) {
   if (!r.pasos.length) return [stage('Lectura directa', 'Leer el valor de la expresión', () => mTile(r.expresion, r.resultado))];
   return r.pasos.flatMap((p,index) => {
+    const side = r.comparacion==null ? '' : (index<r.inicio_derecho?'Miembro izquierdo · ':'Miembro derecho · ');
+    if (p.operacion==='inversa') {
+      const label='('+p.etiqueta_a+')⁻¹';
+      return [...rowStages(p.inversa,side+'Inversa · '),stage(side+'Inversa',label,()=>
+        line(mTile(p.etiqueta_a,p.a),op('→'),mTile(label,p.resultado)))];
+    }
+    if (p.operacion==='potencia') {
+      const label=p.etiqueta_a+' ^ '+p.etiqueta_b;
+      return [stage(side+'Potencia',label,()=>line(mTile(p.etiqueta_a,p.a),op('^'),mTile('Exponente',p.b),op('='),mTile('Resultado',p.resultado))+
+        (isMatrix(p.a)&&String(p.b)==='0'?note('Toda matriz cuadrada elevada a cero da la identidad de su mismo orden.'):''))];
+    }
     const symbol=p.detalle || signs[p.operacion] || '';
     const title = p.b != null ? p.etiqueta_a+' '+symbol+' '+p.etiqueta_b : (p.operacion==='transpuesta'?'T':'det')+'('+p.etiqueta_a+')';
-    const side = r.comparacion==null ? '' : (index<r.inicio_derecho?'Miembro izquierdo · ':'Miembro derecho · ');
     const item=stage(side+opNames[p.operacion],title,(interactive=true) => {
       const parts=[mTile(p.etiqueta_a,p.a)];
       if (p.b!=null) parts.push(op(symbol),mTile(p.etiqueta_b,p.b));
@@ -229,6 +239,21 @@ function comboProof(a) {
   return text+line(mTile('Generadores',r.matriz_original.map(row=>row.slice(0,-1))),op('·'),mTile('Pesos',col(a.pesos)),
     op('='),mTile('Vector reconstruido',r.prueba.Ax),op('='),mTile(a.objetivo,r.prueba.b));
 }
+function verificationProduct(a,b,result,left,right) {
+  const p={operacion:'producto',a,b,resultado:result};
+  return line(mTile(left,a),op('·'),mTile(right,b),op('='),mTile('Producto',result))+
+    note('Multiplica cada fila de '+left+' por cada columna de '+right+' y suma los productos correspondientes.')+
+    result.map((row,i)=>'<h4>Fila '+(i+1)+' del resultado</h4>'+row.map((_,j)=>formula(component(p,i,j))).join('')).join('')+
+    (decimal?note('Los valores decimales se muestran redondeados; el cálculo se realiza con fracciones exactas.'):'');
+}
+function inverseVerification(r) {
+  const name=r.nombre, inv=name+'⁻¹';
+  const a=r.matriz_original || r.original.map(row=>row.slice(0,r.resultado.length));
+  return '<details class="ax-index" data-inverse-verification><summary>Ver desarrollo de la multiplicación de verificación</summary>'+
+    '<label class="ax-field">Selecciona el orden de multiplicación<select data-verification-order><option value="directo">'+h(name+' · '+inv)+'</option><option value="inverso">'+h(inv+' · '+name)+'</option></select></label>'+
+    '<div data-verification-panel="directo">'+verificationProduct(a,r.resultado,r.producto_a_inversa,name,inv)+'</div>'+
+    '<div data-verification-panel="inverso" hidden>'+verificationProduct(r.resultado,a,r.producto_inversa_a,inv,name)+'</div></details>';
+}
 function fullProof(r) {
   switch (r.tipo) {
     case 'gauss': return systemProof(r);
@@ -243,12 +268,15 @@ function fullProof(r) {
       let text=formula(r.expresion);
       if (r.comparacion!=null) text+=line(mTile('Miembro izquierdo',r.resultado),op(r.comparacion?'=':'≠'),mTile('Miembro derecho',r.lado_derecho));
       else text+=line(mTile('Resultado',r.resultado),mTile('Cálculo independiente',r.referencia));
-      return text+note(r.verificacion?'La evaluación independiente con SymPy coincide con el cálculo por pasos.':'Los dos cálculos difieren.');
+      return text+note(r.verificacion?'La evaluación independiente con SymPy coincide con el cálculo por pasos.':'Los dos cálculos difieren.')+
+        (r.pasos||[]).filter(p=>p.operacion==='inversa').map(p=>'<div class="ax-case">'+
+          mTile(p.inversa.nombre+'⁻¹',p.inversa.resultado)+inverseVerification(p.inversa)+'</div>').join('');
     }
     case 'inversa':
       if (!r.invertible) return mTile('Última matriz [A | I] transformada',r.reducida,{split:r.original.length})+
         note(r.columna_sin_pivote!=null?'La columna '+(r.columna_sin_pivote+1)+' del bloque izquierdo carece de pivote. No existe la inversa.':'El bloque izquierdo no alcanza la identidad.');
-      return mTile(r.nombre+'⁻¹',r.resultado)+line(mTile('A · A⁻¹',r.producto_a_inversa),op('='),mTile('I',identity(r.resultado.length)),op('='),mTile('A⁻¹ · A',r.producto_inversa_a));
+      return mTile(r.nombre+'⁻¹',r.resultado)+line(mTile(r.nombre+' · '+r.nombre+'⁻¹',r.producto_a_inversa),op(r.verificacion?'=':'≠'),mTile('I',identity(r.resultado.length)),op(r.verificacion?'=':'≠'),mTile(r.nombre+'⁻¹ · '+r.nombre,r.producto_inversa_a))+
+        inverseVerification(r);
     case 'combinacion': return comboProof(r);
     case 'analisis': return r.analisis.map(a=>'<div class="ax-case">'+comboProof(a)+'</div>').join('');
     case 'determinante': {
@@ -257,7 +285,11 @@ function fullProof(r) {
       return formula('det(A) = '+number(r.determinante))+'<div class="ax-comparison">'+vals+'</div>'+
         (r.metodo==='lu'?line(mTile('P · A',r.datos.producto_pa),op('='),mTile('L · U',r.datos.producto_lu)):'')+
         '<details class="ax-index"><summary>Comparar la eficiencia de los métodos</summary>'+note(detName[r.recomendacion]+' · '+r.razon)+
-        '<ul>'+r.criterios.map(c=>'<li>'+h(c)+'</li>').join('')+'</ul>'+(times?note('Mediana de tres ejecuciones locales · '+times):'')+'</details>';
+        '<ul>'+r.criterios.map(c=>'<li>'+h(c)+'</li>').join('')+'</ul>'+(times?note('Mediana de tres ejecuciones locales · '+times):'')+'</details>'+
+        (r.invertible?note('Como det(A) ≠ 0, la matriz es invertible.')+
+          '<div class="ax-tools"><button type="button" class="ax-small" data-action="det-inverse">'+(r.inversa_resultado?'OCULTAR INVERSA':'OBTENER INVERSA')+'</button></div>'+
+          (r.inversa_resultado?'<div class="ax-case"><h3 class="ax-verdict">Matriz inversa por Gauss-Jordan</h3>'+fullProof(r.inversa_resultado)+'</div>':''):
+          note('Como det(A) = 0, la matriz es singular y no tiene inversa.'));
     }
   }
 }

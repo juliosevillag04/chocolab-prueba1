@@ -44,6 +44,45 @@ class LaboratorioTests(unittest.TestCase):
         self.assertEqual(r['resultado'],[['11'],['25']])
         self.assertEqual(len(r['pasos']),2)
 
+    def test_potencias_en_expresiones(self):
+        objs = [{'nombre':'A','valores':[[1,2],[3,4]]}]
+        I = [['1','0'],['0','1']]
+        for expr in ('A*(A^-1)', 'A^-1*A', 'A*inv(A)', 'A⁻¹*A', 'A^0'):
+            with self.subTest(expr=expr):
+                r = self.call('operaciones', objetos=objs, expresion=expr)
+                self.assertEqual(r['resultado'], I)
+                self.assertTrue(r['verificacion'])
+        r = self.call('operaciones', objetos=objs, expresion='A^2=A*A')
+        self.assertTrue(r['comparacion'])
+        self.assertEqual(r['resultado'], [['7','10'],['15','22']])
+        r = self.call('operaciones', objetos=objs, expresion='A^(-2)')
+        self.assertEqual(r['resultado'], [['11/2','-5/2'],['-15/4','7/4']])
+        self.assertTrue(r['verificacion'])
+        for expr in ('A^0.5', 'A^21', 'A^(2^2)'):
+            with self.assertRaises(ValueError):
+                self.call('operaciones', objetos=objs, expresion=expr)
+        with self.assertRaises(ValueError):
+            self.call('operaciones', objetos=[{'nombre':'A','valores':[[1,2],[2,4]]}], expresion='A*A^-1')
+        with self.assertRaises(ValueError):
+            self.call('operaciones', objetos=[{'nombre':'A','valores':[[1,2,3],[4,5,6]]}], expresion='A^2')
+
+    def test_inversa_verificacion_y_determinantes(self):
+        A = [[1,2,3],[3,1,2],[2,3,1]]
+        singular = [[1,2,3],[1,2,3],[2,3,1]]
+        for mode in ('cofactores','gauss','lu','sarrus'):
+            with self.subTest(mode=mode):
+                d = self.call('determinantes', A=A, metodo=mode)
+                self.assertTrue(d['invertible'])
+                inv = self.call('operaciones', objetos=[{'nombre':'A','valores':d['matriz_original']}], expresion='A^-1')
+                I = [['1','0','0'],['0','1','0'],['0','0','1']]
+                self.assertTrue(inv['verificacion'])
+                self.assertEqual(inv['matriz_original'],d['matriz_original'])
+                self.assertEqual(inv['producto_a_inversa'],I)
+                self.assertEqual(inv['producto_inversa_a'],I)
+                d = self.call('determinantes', A=singular, metodo=mode)
+                self.assertFalse(d['invertible'])
+                self.assertEqual(d['determinante'],'0')
+
     def test_inversa_exacta(self):
         r=self.call('operaciones',objetos=[{'nombre':'A','valores':[[1,2],[3,4]]}],expresion='A^-1')
         self.assertTrue(r['invertible'])

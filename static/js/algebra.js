@@ -116,15 +116,15 @@ function editorHTML() {
 }
 function operations() {
   const firstMatrix=bank.find(o=>o.tipo==='Matriz');
-  const presets=firstMatrix?['T('+firstMatrix.nombre+')',...(firstMatrix.valores.length===firstMatrix.valores[0].length?[firstMatrix.nombre+'^-1']:[])]:[];
+  const presets=firstMatrix?['T('+firstMatrix.nombre+')',...(firstMatrix.valores.length===firstMatrix.valores[0].length?['det('+firstMatrix.nombre+')',firstMatrix.nombre+'^-1']:[])]:[];
   const cards=bank.map(o=>`<button type="button" data-edit="${h(o.nombre)}" class="ax-object-card" aria-label="Editar ${h(o.nombre)}">
     <span class="ax-object-title"><strong>${h(o.nombre)}</strong><span>${o.tipo} · ${dimLabel(o.valores)}</span></span>${preview(o)}</button>`).join('');
   const names=bank.map(o=>`<button type="button" class="ax-token" data-token="${h(o.nombre)}">${h(o.nombre)}</button>`).join('');
   return `<div class="ax-bank">${cards}<button type="button" class="ax-add-object" data-action="new-object"><b>＋</b>Crear objeto</button></div>
     ${editorHTML()}<div class="ax-compose"><label for="ax-expr">Expresión</label><input class="ax-math-input" id="ax-expr" value="${h(state.expr)}" placeholder="A(u+v)" autocomplete="off" spellcheck="false">
-    <div class="ax-tools"><span class="ax-inline-label">Insertar</span>${names}${['+','−','·','(',')','='].map(v=>`<button type="button" class="ax-token" data-token="${v}">${v}</button>`).join('')}
-    ${button('Teclado','keys')}</div><div class="ax-tools">${presets.map(s=>`<button type="button" class="ax-small" data-preset="${h(s)}">${h(s.replace('^-1','⁻¹'))}</button>`).join('')}
-    <p class="ax-hint">T(A) transpone, det(A) calcula el determinante y A^-1 obtiene la inversa. Para comparar expresiones, sepáralas con =.</p></div></div>`;
+    <div class="ax-tools"><span class="ax-inline-label">Insertar</span>${names}${['+','−','·','^','(',')','='].map(v=>`<button type="button" class="ax-token" data-token="${v}">${v}</button>`).join('')}
+    ${button('Teclado','keys')}</div><div class="ax-tools">${presets.map(s=>`<button type="button" class="ax-small" data-preset="${h(s)}">${h(s.startsWith('det(')?'DETERMINANTE':s.endsWith('^-1')?'INVERSA':s)}</button>`).join('')}
+    <p class="ax-hint">T(A) transpone, det(A) calcula el determinante y A^-1 obtiene la inversa. Usa ^ para potencias enteras (por ejemplo, A^2 o A*A^-1). Para comparar expresiones, sepáralas con =.</p></div></div>`;
 }
 function activeGenerators() {
   return vectors().filter(o=>comb.selected.includes(o.nombre) && (comb.mode==='analizar'||o.nombre!==comb.target));
@@ -380,6 +380,46 @@ function showResult() {
   if ($('lab-all').open) showIndex();
   $('lab-proof').innerHTML=`<h3 class="ax-verdict">${h(model.title)}</h3>`+model.proof();
   showStep(state.step);
+
+  if (state.tool === 'operaciones') {
+    const match = state.expr.trim().match(/^det\s*\(\s*(.+?)\s*\)$/i);
+
+    if (match) {
+        $('lab-proof').innerHTML += `
+            <div style="margin-top: 20px;">
+                <button type="button"
+                    class="ax-small"
+                    data-inverse="${h(match[1])}">
+                    OBTENER INVERSA
+                </button>
+            </div>
+        `;
+    }
+  }
+
+}
+async function toggleDetInverse(button) {
+  const result=state.result, revision=state.revision;
+  if (state.tool!=='determinantes'||result?.tipo!=='determinante'||!result.invertible) return;
+  if (result.inversa_resultado) {
+    delete result.inversa_resultado;
+    showResult();
+    $('lab-proof').querySelector('[data-action="det-inverse"]')?.focus({preventScroll:true});
+    return;
+  }
+  button.disabled=true; button.textContent='Calculando inversa…';
+  try {
+    const inverse=await post('operaciones',{objetos:[{nombre:'A',tipo:'Matriz',valores:result.matriz_original}],expresion:'A^-1'});
+    if (revision!==state.revision||state.result!==result||view.hidden) return;
+    result.inversa_resultado=inverse;
+    showResult();
+    $('lab-proof').querySelector('[data-action="det-inverse"]')?.focus({preventScroll:true});
+    feedback('Matriz inversa calculada por Gauss-Jordan.');
+  } catch(e) {
+    if (revision===state.revision&&state.result===result&&!view.hidden) feedback(e.message,true);
+  } finally {
+    if (button.isConnected) {button.disabled=false;button.textContent='OBTENER INVERSA';}
+  }
 }
 function showIndex() {
   if (!state.lesson||$('lab-step-list').childElementCount) return;
@@ -428,7 +468,7 @@ function attachRich() {
 }
 const keyPairs=[['7','7'],['8','8'],['9','9'],['+','+'],['−','-'],['⌫','Backspace'],['4','4'],['5','5'],['6','6'],
   ['×','*'],['÷','/'],['=','='],['1','1'],['2','2'],['3','3'],['(','('],[')',')'],['½','1/2'],['0','0'],['.','.'],
-  ['x₁','x1'],['x₂','x2'],['x₃','x3'],['ᵀ','^T'],['A','A'],['B','B'],['u','u'],['v','v'],['⁻¹','^-1']];
+  ['x₁','x1'],['x₂','x2'],['x₃','x3'],['ᵀ','^T'],['A','A'],['B','B'],['u','u'],['v','v'],['⁻¹','^-1'],['^','^']];
 function insert(input,value) {
   if (!input) return;
   if (input.tagName==='MATH-FIELD') {
@@ -464,6 +504,11 @@ function onInput(e) {
 }
 function onChange(e) {
   const el=e.target;
+  if (el.hasAttribute('data-verification-order')) {
+    const parent=el.closest('[data-inverse-verification]');
+    parent.querySelectorAll('[data-verification-panel]').forEach(panel=>{panel.hidden=panel.dataset.verificationPanel!==el.value;});
+    return;
+  }
   if (el.id==='lab-step-select') {showStep(+el.value);return;}
   if (el.id==='lab-format') {state.format=el.value;setFormat(el.value);render();if (state.result) showResult();return;}
   if (el.id==='lab-coords') {state.coord=+el.value;render();return;}
@@ -507,6 +552,14 @@ function onClick(e) {
     $('lab-stage').querySelectorAll('[data-pick]').forEach(el=>el.setAttribute('aria-pressed',String(el===b)));return;
   }
   if (b.dataset.edit) {openEditor(b.dataset.edit);return;}
+  if (a==='det-inverse') {toggleDetInverse(b);return;}
+  if (b.dataset.inverse) {
+    state.expr = b.dataset.inverse + '^-1';
+    invalidate();
+    render();
+    solve();
+    return;
+  }
   if (b.dataset.preset) {
     state.expr=b.dataset.preset;invalidate();render();
     const input=$('ax-expr'); (input.hidden?input.nextElementSibling:input).focus();return;

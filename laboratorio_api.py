@@ -176,12 +176,12 @@ def referencia_expresion(nodo, objetos):
         value = referencia_expresion(nodo.operand, objetos)
         return -value if isinstance(nodo.op, ast.USub) else value
     if isinstance(nodo, ast.BinOp):
-        operation = {ast.Add:operator.add, ast.Sub:operator.sub, ast.Mult:operator.mul, ast.Div:operator.truediv}
+        operation = {ast.Add:operator.add, ast.Sub:operator.sub, ast.Mult:operator.mul, ast.Div:operator.truediv, ast.Pow:operator.pow}
         return operation[type(nodo.op)](referencia_expresion(nodo.left, objetos),
                                         referencia_expresion(nodo.right, objetos))
-    if isinstance(nodo, ast.Call) and nodo.func.id in ('T', 'det'):
+    if isinstance(nodo, ast.Call) and nodo.func.id in ('T', 'det', 'inv'):
         value = referencia_expresion(nodo.args[0], objetos)
-        return value.T if nodo.func.id == 'T' else value.det()
+        return value.T if nodo.func.id == 'T' else value.inv() if nodo.func.id == 'inv' else value.det()
     raise ValueError('Operación desconocida en la comprobación.')
 
 
@@ -194,21 +194,28 @@ def action_operaciones(data):
     objs=parse_objects(data.get('objetos',[]))
     expression=str(data.get('expresion','')).strip()
     if len(expression)>220:raise ValueError('La expresión es demasiado larga.')
-    m=re.fullmatch(r'([A-Za-z][A-Za-z0-9_]*)\s*(?:\^\s*\{-?1\}|\^\s*-1|\^\(-1\)|⁻¹)',expression)
-    m2=re.fullmatch(r'inv\(([A-Za-z][A-Za-z0-9_]*)\)',expression,flags=re.I)
-    if m or m2:
-        name=(m or m2).group(1)
+    ev=EvaluadorOriginal(objs)
+    # Conserva la vista especializada de inversa para un objeto aislado.
+    name = None
+    if '=' not in expression:
+        node, _ = ev._analizar_lado(expression)
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow) and isinstance(node.left, ast.Name):
+            if ev._exponente_entero(node.right) == -1:
+                name = node.left.id
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'inv'
+              and len(node.args) == 1 and not node.keywords and isinstance(node.args[0], ast.Name)):
+            name = node.args[0].id
+    if name is not None:
         if name not in objs:raise ValueError(f'No existe una matriz llamada «{name}».')
         A=matrix(objs[name]['valor'],name,square=True)
         r=invertir_matriz_gauss_jordan(A)
         return {'columna_sin_pivote':r['columna_sin_pivote'], 'reducida':ser(r['matriz_reducida']),
             'producto_a_inversa':ser(r['producto_a_inversa']), 'producto_inversa_a':ser(r['producto_inversa_a']),
             'tipo':'inversa','nombre':name,'invertible':r['invertible'],'resultado':ser(r['inversa']),
-            'pasos':ser(r['pasos']),
+            'pasos':ser(r['pasos']), 'matriz_original':ser(A),
             'original':ser(r['matriz_aumentada_inicial']),'verificacion':r['invertible'] and
             r['producto_a_inversa']==[[Fraction(int(i==j)) for j in range(len(A))] for i in range(len(A))] and
             r['producto_inversa_a']==[[Fraction(int(i==j)) for j in range(len(A))] for i in range(len(A))]}
-    ev=EvaluadorOriginal(objs)
     if expression.count('=')>1:raise ValueError('Escribe una sola igualdad.')
     sides=expression.split('=',1); steps=[]
     node,_=ev._analizar_lado(sides[0]);r=ev._evaluar(node,steps)
@@ -230,7 +237,7 @@ def action_operaciones(data):
                   'b':ser(p.get('b')),'resultado':ser(p.get('r')),
                   'etiqueta_a':p.get('ea'),'etiqueta_b':p.get('eb'),
                   'transformaciones':ser(p.get('transformaciones', [])),
-                  'explicacion':ser(p.get('detalle',[]))} for p in steps]}
+                  'explicacion':ser(p.get('detalle',[])), 'inversa':ser(p.get('inversa'))} for p in steps]}
 
 
 def action_combinaciones(data):
@@ -274,7 +281,7 @@ def action_determinantes(data):
         selected = dict(selected, productos_positivos=[prod(d) for d in selected['positivos']],
                         productos_negativos=[prod(d) for d in selected['negativos']])
     out={'matriz_original':ser(A),'tipo':'determinante','metodo':mode,'determinante':ser(r['resultado']),
-        'verificacion':r['verificacion_cruzada'],'recomendacion':r['analisis']['metodo'],
+        'invertible':r['resultado'] != 0, 'verificacion':r['verificacion_cruzada'],'recomendacion':r['analisis']['metodo'],
         'razon':r['analisis']['motivo'],'criterios':r['analisis']['criterios'],
         'valores_metodos':ser(r['valores']),'pasos':ser(steps),'datos':ser(selected),
         'rendimiento':ser(medir_tiempos_metodos(A, repeticiones=3)) if len(A)<=5 else None}
