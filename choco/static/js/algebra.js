@@ -373,7 +373,7 @@ async function solve() {
 }
 function showResult() {
   const model=lesson(state.result); state.lesson=model;
-  $('lab-output').hidden=false; $('lab-dev-title').textContent=info[state.tool].steps;
+  $('lab-output').hidden=false; $('lab-dev-title').textContent=state.result.tipo==='analisis'?'Sistema homogéneo · Gauss-Jordan':info[state.tool].steps;
   $('lab-summary').textContent=model.title;
   $('lab-step-select').innerHTML=model.steps.map((s,i)=>`<option value="${i}">${i+1} / ${model.steps.length} · ${h(s.title)}</option>`).join('');
   $('lab-step-list').replaceChildren();
@@ -440,7 +440,7 @@ function exportResult() {
   const plain=html=>{
     div.innerHTML=html;
     div.querySelectorAll('tr').forEach(tr=>tr.replaceWith(document.createTextNode('[ '+Array.from(tr.cells,x=>x.textContent).join('   ')+' ]\n')));
-    div.querySelectorAll('h3,p,div,li').forEach(el=>el.append('\n'));
+    div.querySelectorAll('h3,h4,p,div,li').forEach(el=>el.append('\n'));
     return div.textContent.replace(/\n{3,}/g,'\n\n').trim();
   };
   const lines=['CHOCO LAB · '+info[state.tool].title,model.title,...model.steps.map((s,i)=>

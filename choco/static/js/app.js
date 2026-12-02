@@ -179,7 +179,7 @@
     state.view=view;
     document.querySelectorAll('.view').forEach(el=>el.hidden=el.id!==`view-${view}`);
     document.querySelectorAll('.navlink').forEach(el=>{
-      const active=el.id===`nav-${view==='solver'||view==='iterative-workspace'||view.startsWith('methods-')?'methods':view==='linear-workspace'?'algebra':view==='complement-workspace'?'complementary':view}`;
+      const active=el.id===`nav-${view==='solver'||view==='iterative-workspace'||view.startsWith('methods-')?'methods':view==='linear-workspace'?'algebra':view==='complement-workspace'||view.startsWith('edo-')||view.startsWith('av-')?'complementary':view}`;
       el.classList.toggle('is-current',active);
       if(active) el.setAttribute('aria-current','page'); else el.removeAttribute('aria-current');
     });

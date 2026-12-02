@@ -1,5 +1,6 @@
 """Pruebas del motor nuevo: python -m unittest discover -s tests -v"""
 import unittest
+from fractions import Fraction
 from laboratorio_api import ACTIONS
 
 class LaboratorioTests(unittest.TestCase):
@@ -100,6 +101,67 @@ class LaboratorioTests(unittest.TestCase):
         r=self.call('combinaciones',objetos=objs,objetivo='b',generadores=['u','v'])
         self.assertTrue(r['es_combinacion'])
         self.assertEqual(r['pesos'],[2.0,3.0])
+
+    def analizar_vectores(self, vectors):
+        names = [f'v{i+1}' for i in range(len(vectors))]
+        objs = [{'nombre': n, 'tipo': 'Vector', 'valores': [[x] for x in v]}
+                for n, v in zip(names, vectors)]
+        return self.call('combinaciones', objetos=objs, generadores=names, modo='analizar')
+
+    def check_certificates(self, result, vectors):
+        self.assertTrue(result['verificacion'])
+        self.assertEqual(len(result['certificados']), result['nulidad'])
+        for i, cert in enumerate(result['certificados']):
+            j = cert['columna']
+            self.assertEqual(j, result['resolucion']['variables_libres'][i])
+            alpha = list(map(Fraction, cert['coeficientes']))
+            weights = list(map(Fraction, cert['pesos']))
+            self.assertEqual(alpha[j], 1)
+            self.assertEqual(weights[j], 0)
+            self.assertTrue(cert['verificacion'])
+            for d, row in enumerate(zip(*vectors)):
+                vals = list(map(Fraction, row))
+                products = [x*a for x,a in zip(vals, alpha)]
+                self.assertEqual(list(map(Fraction, cert['productos'][d])), products)
+                self.assertEqual(sum(products), 0)
+                expected = sum(x*w for x,w in zip(vals, weights))
+                self.assertEqual(expected, Fraction(vectors[j][d]))
+                self.assertEqual(Fraction(cert['reconstruido'][d][0]), expected)
+                self.assertEqual(Fraction(cert['objetivo'][d][0]), expected)
+
+    def test_dependencia_guia_60_a_64(self):
+        cases = [
+            (60, [(1,2,0),(0,1,3),(2,5,3)], 2, [-2,-1,1]),
+            (61, [(1,0,2),(0,1,-1),(2,1,3),(1,-1,0)], 3, [-2,-1,1,0]),
+            (62, [(1,0,2,-1),(0,1,1,2),(2,1,5,0)], 2, [-2,-1,1]),
+            (63, [(1,2,0,1),(0,1,1,-1),(2,0,1,3),(1,3,1,0)], 3, [-1,-1,0,1]),
+            (64, [(1,0,1,2),(0,1,-1,1),(2,1,0,3),(1,-1,2,0),(3,0,1,4)], 4, [-1,4,-2,2,1]),
+        ]
+        for n, vectors, rank, alpha in cases:
+            with self.subTest(ejercicio=n):
+                r = self.analizar_vectores(vectors)
+                self.assertFalse(r['independiente'])
+                self.assertEqual(r['rango'], rank)
+                self.assertEqual(r['nulidad'], 1)
+                self.assertEqual(list(map(Fraction, r['certificados'][0]['coeficientes'])), alpha)
+                self.check_certificates(r, vectors)
+
+    def test_dependencia_casos_generales(self):
+        cases = [
+            ([(1,0,0),(0,1,0)], 2),
+            ([(0,0)], 0),
+            ([(0,0),(0,0),(0,0)], 0),
+            ([(1,2),(2,4),(3,6),(0,0)], 1),
+            ([('1/3','1/7'),('1/2','3/14')], 1),
+            ([(0,0),(1,0),(0,1)], 2),
+            ([(1,)], 1),
+        ]
+        for vectors, rank in cases:
+            with self.subTest(vectors=vectors):
+                r = self.analizar_vectores(vectors)
+                self.assertEqual(r['rango'], rank)
+                self.assertEqual(r['independiente'], rank == len(vectors))
+                self.check_certificates(r, vectors)
 
     def test_determinantes_cuatro_metodos(self):
         for mode in ['cofactores','gauss','lu']:

@@ -1,0 +1,101 @@
+<section id="view-av-catalogo" class="view content-view lab-catalog" aria-labelledby="av-catalog-title" hidden>
+  <nav class="breadcrumb" aria-label="Ruta"><button data-view="home">Inicio</button><span>/</span><button data-view="complementary">Temas complementarios</button><span>/</span><span>Análisis Vectorial</span></nav>
+  <header class="catalog-hero lab-hero">
+    <div><h1 id="av-catalog-title" tabindex="-1">Análisis <em>Vectorial</em></h1>
+      <p>Elige un tema de ANV0101. Introduce tus datos y compara el desarrollo con la verificación.</p></div>
+    <span class="catalog-decor" aria-hidden="true">∇ · F</span>
+  </header>
+  <div class="catalog-grid av-catalog" id="av-groups">
+    <button type="button" class="catalog-card" data-view="av-ejercicio" data-av-group="geometria">
+      <span class="catalog-card-symbol" aria-hidden="true">A × B</span><strong>Álgebra vectorial</strong>
+      <span>Vectores en dos y tres dimensiones, proyecciones, rectas y planos.</span>
+    </button>
+    <button type="button" class="catalog-card" data-view="av-ejercicio" data-av-group="curvas">
+      <span class="catalog-card-symbol" aria-hidden="true">R(t)</span><strong>Funciones vectoriales</strong>
+      <span>Dominio, límites, derivadas, integrales y geometría de curvas.</span>
+    </button>
+    <button type="button" class="catalog-card" data-view="av-ejercicio" data-av-group="diferencial">
+      <span class="catalog-card-symbol" aria-hidden="true">∂</span><strong>Cálculo diferencial multivariable</strong>
+      <span>Parciales, gradiente, planos tangentes y optimización.</span>
+    </button>
+    <button type="button" class="catalog-card" data-view="av-ejercicio" data-av-group="multiple">
+      <span class="catalog-card-symbol" aria-hidden="true">∬</span><strong>Integrales múltiples</strong>
+      <span>Áreas, volúmenes e integrales dobles o triples en distintas coordenadas.</span>
+    </button>
+    <button type="button" class="catalog-card" data-view="av-ejercicio" data-av-group="campos">
+      <span class="catalog-card-symbol" aria-hidden="true">∮</span><strong>Campos e integrales vectoriales</strong>
+      <span>Trabajo, flujo, integrales de superficie y teoremas de Green, Stokes y Gauss.</span>
+    </button>
+  </div>
+  <details class="panel av-panel av-bibliography">
+    <summary>Bibliografía del módulo</summary>
+    <ul>
+      <li>Zill y Wright (2011), <cite>Cálculo. Trascendentes tempranas</cite>, caps. 11–15.</li>
+      <li>Stewart (2018), <cite>Cálculo de varias variables</cite>, caps. 12–16.</li>
+      <li>Malakhaltsev y Arteaga Bejarano (2013), <cite>Cálculo vectorial</cite>, caps. 1–13.</li>
+      <li>Marsden y Tromba (2004), <cite>Cálculo vectorial</cite>, caps. 1–8.</li>
+      <li>Spiegel, Lipschutz y Spellman (2011), <cite>Análisis vectorial</cite>, caps. 1–7.</li>
+    </ul>
+  </details>
+</section>
+
+<section id="view-av-ejercicio" class="view content-view av-work" aria-labelledby="av-title" hidden>
+  <nav class="breadcrumb" aria-label="Ruta del ejercicio"><button data-view="complementary">Temas complementarios</button><span>/</span><button data-view="av-catalogo">Análisis Vectorial</button><span>/</span><span id="av-breadcrumb"></span></nav>
+  <header class="methods-heading av-heading">
+    <div><h1 id="av-title" tabindex="-1"></h1><p id="av-group-description"></p></div>
+  </header>
+  <div class="av-layout">
+    <form id="av-form" class="panel av-panel" novalidate>
+      <div class="av-form-top">
+        <label for="av-operation">Ejercicio<select id="av-operation" name="operation"></select></label>
+        <button type="button" class="btn btn-secondary" id="av-example">Cargar ejemplo</button>
+      </div>
+      <p id="av-input-hint" class="av-hint"></p>
+      <div id="av-fields"></div>
+      <div id="av-keyboard" class="keyboard av-keyboard" hidden>
+        <div class="av-keyboard-top"><strong id="av-keyboard-target" aria-live="polite"></strong><button id="av-keyboard-close" type="button" class="icon-btn" aria-label="Cerrar teclado">×</button></div>
+        <div id="av-key-tabs" class="keyboard-tabs" role="group" aria-label="Categorías del teclado matemático">
+          <button type="button" class="key-tab" data-av-tab="basic">123</button>
+          <button type="button" class="key-tab" data-av-tab="functions">f(x)</button>
+          <button type="button" class="key-tab" data-av-tab="letters">ABC</button>
+          <button type="button" class="key-tab" data-av-tab="symbols">#&amp;</button>
+        </div>
+        <div id="av-keys" class="keyboard-grid"></div>
+      </div>
+      <div class="av-form-actions">
+        <button type="submit" class="btn btn-primary" id="av-submit">Resolver</button>
+        <button type="button" class="btn btn-secondary" id="av-clear">Limpiar</button>
+        <span id="av-progress" role="status" aria-live="polite"></span>
+      </div>
+      <p class="feedback bad" id="av-error" role="alert" hidden></p>
+    </form>
+    <aside class="panel av-panel av-theory" aria-labelledby="av-theory-title">
+      <h2 id="av-theory-title">Teoría del ejercicio</h2>
+      <p id="av-theory-text"></p>
+      <div class="av-theory-formula" id="av-theory-formula"></div>
+      <p id="av-source"></p>
+      <details class="av-syntax">
+        <summary>Cómo escribir los datos</summary>
+        <p>Escribe cada componente en su propio campo. Puedes usar <code>2xy</code>, <code>sqrt(x^2+y^2)</code>, <code>sin(t)</code>, <code>ln(x)</code> y <code>pi/2</code>. Los ángulos de entrada se expresan en radianes.</p>
+        <p>El botón ⌨ abre el teclado del campo. Introduce los límites en sus casillas e indica el integrando sin signos de integral ni diferenciales.</p>
+      </details>
+    </aside>
+  </div>
+  <div id="av-results" hidden>
+    <section class="panel av-panel" aria-labelledby="av-result-title">
+      <h2 id="av-result-title" tabindex="-1"></h2>
+      <div id="av-answers" class="av-answers"></div>
+      <ul id="av-notes" class="av-notes" hidden></ul>
+      <nav class="av-result-links" aria-label="Ir a una parte del resultado">
+        <button type="button" data-av-jump="av-development">Desarrollo</button>
+        <button type="button" data-av-jump="av-verification">Verificación</button>
+        <button type="button" data-av-jump="av-table-panel">Tabla</button>
+        <button type="button" data-av-jump="av-plot-panel">Gráfica</button>
+      </nav>
+    </section>
+    <section id="av-development" class="panel av-panel" tabindex="-1"><h2>Desarrollo paso a paso</h2><ol id="av-steps" class="av-steps"></ol></section>
+    <section id="av-verification" class="panel av-panel" tabindex="-1"><h2>Verificación</h2><ol id="av-checks" class="av-steps"></ol></section>
+    <section id="av-table-panel" class="panel av-panel" tabindex="-1"><h2>Tabla de cálculo</h2><div class="table-scroll"><table id="av-table" class="data-table av-table"></table></div></section>
+    <section id="av-plot-panel" class="panel av-panel" tabindex="-1"><h2 id="av-plot-title">Gráfica</h2><p id="av-plot-status" class="av-hint" role="status"></p><div id="av-plot" role="region" aria-labelledby="av-plot-title"></div></section>
+  </div>
+</section>

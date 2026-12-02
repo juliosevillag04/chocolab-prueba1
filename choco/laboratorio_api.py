@@ -244,14 +244,62 @@ def action_combinaciones(data):
     objs=parse_objects(data.get('objetos',[]))
     modo=data.get('modo','objetivo')
     if modo=='analizar':
-        names=data.get('generadores',[])
-        if not isinstance(names,list) or len(names)<2:raise ValueError('Selecciona al menos dos vectores.')
-        arr=[]
-        for target in names:
-            rest=[n for n in names if n!=target]
-            arr.append({'objetivo':target,**_comb_individual(objs,target,rest,data.get('exacto', False))})
-        return {'tipo':'analisis','analisis':arr}
+        return _analizar_dependencia(objs, data.get('generadores', []))
     return {'tipo':'combinacion',**_comb_individual(objs,data.get('objetivo'),data.get('generadores',[]),data.get('exacto', False))}
+
+def _analizar_dependencia(objs, names):
+    """Resuelve Aα=0 una sola vez; las direcciones libres forman una base del núcleo."""
+    if not isinstance(names, list) or not names:
+        raise ValueError('Selecciona al menos un vector para analizar su independencia.')
+    if any(not isinstance(name, str) for name in names) or len(set(names)) != len(names):
+        raise ValueError('Selecciona vectores distintos del banco, sin repetir sus nombres.')
+    vectors = []
+    for name in names:
+        if name not in objs or objs[name]['tipo'] != 'Vector':
+            raise ValueError(f'{name}: selecciona un vector existente.')
+        v = objs[name]['valor']
+        if vectors and len(v) != len(vectors[0]):
+            raise ValueError(f'{name} tiene {len(v)} componentes; se esperaban {len(vectors[0])}.')
+        vectors.append(v)
+    m, k = len(vectors[0]), len(vectors)
+    A = [[v[i][0] for v in vectors] for i in range(m)]
+    b = [[Fraction(0)] for _ in range(m)]
+    sub = str.maketrans('0123456789', '₀₁₂₃₄₅₆₇₈₉')
+    coef = ['α' + str(i + 1).translate(sub) for i in range(k)]
+    # Conserva las fracciones exactas incluso cuando la interfaz muestra decimales.
+    r = solve_matrix(A, b, 'gauss_jordan', coef, exacto=True)
+    rank = len(r['pivotes'])
+    independent = rank == k
+    if not r['verificacion'] or r['clasificacion'] != ('unica' if independent else 'infinitas'):
+        raise ValueError('No se pudo certificar la solución del sistema homogéneo.')
+    # Contrasta la nulidad con las direcciones calculadas por Gauss-Jordan.
+    if len(r['prueba']['direcciones']) != k - rank:
+        raise ValueError('No se pudo certificar la dimensión del espacio nulo.')
+    # Certificados pedagógicos: una relación por cada variable libre. Se
+    # despeja esa misma columna (su coeficiente es 1 en la base del núcleo).
+    # Los productos y sumas se calculan sobre los vectores ORIGINALES.
+    certificates = []
+    for free, direction in zip(r['variables_libres'], r['prueba']['direcciones']):
+        alpha = [Fraction(value) for value in direction]
+        if not alpha[free]:
+            raise ValueError('El coeficiente del vector que se desea despejar es cero.')
+        weights = [-value / alpha[free] if j != free else Fraction(0)
+                   for j, value in enumerate(alpha)]
+        components = [[value * coefficient for value, coefficient in zip(row, alpha)] for row in A]
+        reconstruction = [[sum((value * weight for value, weight in zip(row, weights)), Fraction(0))]
+                          for row in A]
+        target = vectors[free]
+        verified = all(sum(row, Fraction(0)) == 0 for row in components) and reconstruction == target
+        if not verified:
+            raise ValueError('No se pudo verificar exactamente la relación de dependencia.')
+        certificates.append({'columna': free, 'coeficientes': alpha, 'pesos': weights,
+                             'productos': components, 'reconstruido': reconstruction,
+                             'objetivo': target, 'verificacion': verified})
+    return {'tipo': 'analisis', 'generadores': names, 'dimension': m,
+            'cantidad': k, 'rango': rank, 'nulidad': k - rank,
+            'independiente': independent, 'verificacion': r['verificacion'],
+            'certificados': ser(certificates), 'resolucion': r}
+
 
 def _comb_individual(objs,target,names,exacto=False):
     if target not in objs or objs[target]['tipo']!='Vector':raise ValueError('Selecciona un vector objetivo guardado.')

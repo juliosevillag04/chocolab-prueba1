@@ -181,3 +181,11 @@ body[data-theme="dark"] .algebra-page[data-tool="determinantes"] {--ax-accent:#e
   #lab-output {scroll-margin-top:126px}
   .ax-system-layout {grid-template-columns:1fr}
 }
+
+/* Certificados de dependencia: mismo lenguaje visual del laboratorio. */
+.ax-dep-components {display:grid;gap:7px;margin:12px 0;min-width:0}
+.ax-dep-component {border-left:2px solid var(--ax-line);padding:4px 12px;background:var(--bg);border-radius:0 6px 6px 0;min-width:0}
+.ax-dep-component .ax-note {margin:0;font-size:12px}
+.ax-dep-component .ax-formula {font-size:16px;margin:3px 0;overflow-wrap:anywhere}
+.ax-dep-conclusion {margin-top:20px;padding-top:12px;border-top:1px solid var(--border)}
+.ax-dep-conclusion .ax-note {font-size:14px;color:var(--ink);line-height:1.65}

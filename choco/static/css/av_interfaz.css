@@ -1,0 +1,60 @@
+.av-catalog { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.av-catalog .catalog-card { min-height:155px; }
+.av-catalog .catalog-card-symbol { width:auto; min-width:54px; align-self:flex-start; padding-inline:11px; }
+.av-work { max-width:1280px; }
+.av-work .breadcrumb { flex-wrap:wrap; }
+.av-heading { margin-bottom:20px; }
+.av-layout { display:grid; grid-template-columns:minmax(0,2fr) minmax(250px,1fr); gap:16px; align-items:start; }
+.av-panel { min-width:0; padding:clamp(15px,2.1vw,27px); }
+.av-bibliography { margin-top:18px; }
+.av-panel h2 { margin:0 0 12px; font-family:Manrope,Segoe UI,sans-serif; font-size:19px; }
+.av-panel p, .av-panel li { line-height:1.6; }
+.av-form-top { display:flex; flex-wrap:wrap; align-items:end; gap:12px; }
+.av-form-top label { flex:1 1 270px; min-width:0; }
+.av-form-top label, .av-field label, .av-fieldset legend { display:block; font-size:13px; font-weight:750; }
+.av-work select { width:100%; min-width:0; margin-top:6px; padding:10px; border:1px solid var(--border); border-radius:9px; background:var(--bg); color:var(--ink); font:inherit; font-size:13px; }
+.av-work select:focus-visible, .av-input:focus-within { outline:2px solid var(--focus); outline-offset:2px; }
+.av-input { min-height:47px; margin-top:5px; }
+.av-input math-field { overflow-x:auto; --selection-background-color:var(--surface2); }
+.av-input math-field::part(menu-toggle), .av-input math-field::part(virtual-keyboard-toggle) { display:none; }
+.av-input .formula-math { font-size:18px; }
+#av-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:14px; }
+.av-fieldset { grid-column:1/-1; min-width:0; margin:0; padding:10px; background:var(--surface); border:1px solid var(--border); border-radius:10px; }
+.av-fieldset legend { padding-inline:6px; color:var(--accent); }
+.av-components { display:flex; align-items:end; flex-wrap:wrap; gap:8px; }
+.av-components .av-field { min-width:min(130px,100%); flex:1 1 0; }
+.av-hint, #av-progress, #av-source { color:var(--ink-muted); font-size:13px; }
+.av-theory p { color:var(--ink-muted); font-size:14px; }
+.av-theory-formula { background:var(--surface2); border:1px solid var(--border); border-radius:9px; padding:8px 12px; overflow:auto; }
+.av-theory-formula p { color:var(--ink); margin:7px 0; font-family:Cambria Math,Georgia,serif; font-size:16px; }
+#av-source { font-size:12px; }
+.av-syntax summary, .av-bibliography summary { cursor:pointer; font-size:13px; font-weight:750; }
+.av-form-actions, .av-result-links { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:16px; }
+.av-keyboard { grid-column:1/-1; margin-block:0; }
+.av-keyboard-top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:6px; font-size:13px; }
+.av-keyboard .keyboard-grid { grid-template-columns:repeat(auto-fit,minmax(43px,1fr)); }
+#av-results { display:grid; gap:16px; margin-top:18px; }
+#av-results section, #av-result-title { scroll-margin-top:115px; }
+.av-answers { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); gap:10px; }
+.av-answer { background:var(--surface2); padding:11px 13px; border-radius:10px; min-width:0; }
+.av-answer strong { display:block; color:var(--accent); font-size:13px; margin-bottom:7px; }
+.av-math-text { display:block; overflow-wrap:anywhere; font-size:14px; }
+#av-results math { max-width:100%; overflow-x:auto; padding-block:4px; font-size:1.06em; }
+.av-steps, .av-notes { padding-left:21px; }
+.av-steps li { padding-left:5px; margin:13px 0; }
+.av-steps h3 { font-size:15px; margin:0; }
+.av-steps p, .av-notes { font-size:13px; color:var(--ink-muted); margin-block:6px; }
+.av-result-links button { background:var(--surface2); border:1px solid var(--border); color:var(--ink); border-radius:8px; padding:7px 10px; font-size:12px; }
+.av-table { min-width:100%; }
+.av-table th, .av-table td { text-align:left; }
+.av-table td math { min-width:max-content; }
+#av-plot { height:420px; width:100%; overflow:hidden; }
+@media(max-width:880px) {
+  .av-layout { grid-template-columns:1fr; }
+  .av-catalog { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:540px) {
+  .av-catalog, #av-fields { grid-template-columns:1fr; }
+  .av-catalog .catalog-card { min-height:135px; }
+  #av-plot { height:330px; }
+}

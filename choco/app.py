@@ -1,6 +1,11 @@
 """Aplicación web de Choco Lab: Python controla toda la lógica numérica."""
 from __future__ import annotations
 
+import json
+from pathlib import Path
+import subprocess
+import sys
+
 from flask import Flask, jsonify, render_template, request
 import sympy as sp
 from motor import X
@@ -9,10 +14,12 @@ from motor import EntradaInvalida, biseccion, regla_falsa, newton_raphson, secan
 
 from laboratorio_api import lab_api
 from iterativos_api import iterativos_api
+from av_api import av_api
 
 app = Flask(__name__)
 app.register_blueprint(lab_api)
 app.register_blueprint(iterativos_api)
+app.register_blueprint(av_api)
 app.json.ensure_ascii = False
 app.config['MAX_CONTENT_LENGTH'] = 128 * 1024
 
@@ -72,6 +79,29 @@ def resolver():
     except Exception:
         app.logger.exception('Error interno en /api/solve')
         return jsonify({'ok':False,'error':'No fue posible resolver el ejercicio. Revisa la función y los valores iniciales.'}),400
+
+
+EDO_WORKER = Path(__file__).with_name('edo_resolver.py')
+
+
+@app.post('/api/edo/calcular')
+def calcular_edo():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(ok=False, error='Envía los datos del ejercicio.'), 400
+    # Las operaciones simbólicas se ejecutan con un límite de tiempo por solicitud.
+    try:
+        child = subprocess.run([sys.executable, str(EDO_WORKER)],
+                               input=json.dumps(body), text=True, encoding='utf-8',
+                               capture_output=True, timeout=24, check=True,
+                               creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        data = json.loads(child.stdout)
+        return jsonify(data), 200 if data.get('ok') else 400
+    except subprocess.TimeoutExpired:
+        return jsonify(ok=False, error='El cálculo simbólico tardó demasiado. Prueba con una expresión más sencilla o divide el ejercicio en etapas.'), 422
+    except (OSError, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
+        app.logger.error('Error al calcular EDO: %s', getattr(exc, 'stderr', None) or exc)
+        return jsonify(ok=False, error='Ocurrió un error al calcular la EDO.'), 500
 
 
 if __name__ == '__main__':

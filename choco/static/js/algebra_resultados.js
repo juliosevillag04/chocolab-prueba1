@@ -159,6 +159,121 @@ function comboStages(a) {
     formula(a.generadores.map((g,i)=>'c'+(i+1)+'·'+g).join(' + ')+' = '+a.objetivo)),
     ...rowStages(r,a.objetivo+' · ')];
 }
+// Análisis de independencia: un solo sistema homogéneo, con los coeficientes
+// asociados a las columnas originales (no a los vectores de una matriz reducida).
+const subscript = n => String(n).replace(/\d/g,d=>'₀₁₂₃₄₅₆₇₈₉'[Number(d)]);
+const superscript = n => String(n).replace(/\d/g,d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(d)]);
+const parameter = i => 't'+subscript(i+1);
+const paramText = text => formattedText(text).replace(/t(\d+)/g,(_,n)=>'t'+subscript(n));
+function dependenceExpression(values, labels, format=number) {
+  const terms=[];
+  values.forEach((value,i)=>{
+    const exact=String(value), negative=exact.startsWith('-');
+    const magnitude=negative?exact.slice(1):exact;
+    if (magnitude==='0') return;
+    const term=(magnitude==='1'?'':format(magnitude)+'·')+labels[i];
+    terms.push((negative?(terms.length?' − ':'−'):(terms.length?' + ':''))+term);
+  });
+  return terms.join('')||'0';
+}
+const dependenceEquation = (values, labels) => dependenceExpression(values,labels)+' = 0';
+function dependenceRank(a) {
+  const r=a.resolucion, names=r.nombres;
+  const basic=r.pivotes.map(([,j])=>names[j]);
+  const free=r.variables_libres.map(j=>names[j]);
+  return '<div class="ax-comparison">'+[
+    ['Vectores (k)',a.cantidad],['Dimensión (m)',a.dimension],
+    ['Rango de A',a.rango],['Variables libres',a.nulidad]
+  ].map(([label,value])=>'<div><span>'+h(label)+'</span><strong>'+h(value)+'</strong></div>').join('')+'</div>'+
+    note('Columnas pivote: '+(r.pivotes.map(([,j])=>j+1).join(', ')||'ninguna'))+
+    note('Variables básicas: '+(basic.join(', ')||'ninguna')+' · Variables libres: '+(free.join(', ')||'ninguna'))+
+    formula('rang(A) = rang([A | 0]) = '+a.rango+(a.independiente?' = ':' < ')+a.cantidad+' = k')+
+    formula('nulidad(A) = k − rang(A) = '+a.cantidad+' − '+a.rango+' = '+a.nulidad)+
+    (a.cantidad>a.dimension?note('Hay más vectores que componentes (k > m). El rango no puede superar m, por lo que la dependencia es necesaria. La reducción por filas permite obtener las relaciones concretas.'): '')+
+    note(a.independiente?'Hay un pivote por cada columna de A. El sistema homogéneo solo admite la solución trivial: el conjunto es linealmente independiente.':
+      'El rango es menor que el número de vectores. El sistema homogéneo admite infinitas soluciones, incluidas soluciones no triviales: el conjunto es linealmente dependiente.');
+}
+function dependenceSolution(a) {
+  const r=a.resolucion;
+  if (a.independiente) return formula(r.nombres.map(n=>n+' = 0').join('     '))+
+    note('Solución trivial única: todos los coeficientes son cero. No existe una combinación no trivial que produzca el vector cero.');
+  const assignments=r.variables_libres.map((j,i)=>r.nombres[j]+' = '+parameter(i)).join(', ');
+  return formula(r.parametros.map(p=>p.variable+' = '+paramText(p.expresion)).join('     '))+
+    note('Parámetros libres: '+assignments+'. Pertenecen a ℝ. Si al menos uno es distinto de cero, la solución es no trivial.')+
+    line(op('α ='),...r.prueba.direcciones.flatMap((v,i)=>[...(i?[op('+')]:[]),op(parameter(i)+' ·'),mTile('Dirección '+(i+1),col(v))]));
+}
+function dependenceStages(a) {
+  const r=a.resolucion, k=a.cantidad, A=r.matriz_original.map(row=>row.slice(0,-1));
+  return [stage('Planteamiento','Construir la ecuación vectorial homogénea',()=>
+    formula(r.nombres.map((n,i)=>n+'·'+a.generadores[i]).join(' + ')+' = 0')+
+    line(...a.generadores.flatMap((g,i)=>[...(i?[op('+')]:[]),op(r.nombres[i]+' ·'),mTile(g,A.map(row=>[row[i]]))]),op('='),mTile('Vector cero',r.prueba.b))+
+    note('Cada coeficiente α corresponde al vector situado en la misma columna.')),
+    stage('Planteamiento','Construir el sistema Aα = 0',()=>
+      line(mTile('A = ['+a.generadores.join('  ')+']',A),op('·'),mTile('α',col(r.nombres)),op('='),mTile('0',r.prueba.b))+
+      formula(A.map(row=>dependenceEquation(row,r.nombres)).join('\n'))+
+      mTile('Matriz aumentada [A | 0]',r.matriz_original,{split:k})),
+    ...(r.pasos.length?rowStages(r):[]),
+    stage('Clasificación','Identificar pivotes y variables libres',()=>
+      mTile('Forma escalonada reducida [A | 0]',r.matriz_reducida,{split:k,mark:(i,j)=>r.pivotes.some(([p,q])=>p===i&&q===j)?'ax-path':''})+
+      dependenceRank(a)),
+    stage('Solución','Obtener los coeficientes del sistema homogéneo',()=>dependenceSolution(a))];
+}
+// Las operaciones escritas se conservan en fracciones exactas, incluso si
+// el usuario eligió mostrar las matrices en decimales aproximados.
+function componentChecks(A, c, image) {
+  return '<div class="ax-dep-components">'+A.map((row,i)=>{
+    const factors=row.map((value,j)=>'('+String(c.coeficientes[j])+')·('+String(value)+')').join(' + ');
+    // Mostrar los productos (incluidos ceros) y el resultado certificado.
+    const products=c.productos[i].map(String).map(v=>v.startsWith('-')?'('+v+')':v).join(' + ');
+    return '<div class="ax-dep-component">'+note('Componente '+(i+1))+
+      formula(factors+' = '+products+' = '+String(image[i][0]))+'</div>';
+  }).join('')+'</div>';
+}
+function dependenceReconstruction(A, c, names) {
+  const j=c.columna, target=names[j];
+  const active=c.pesos.map((weight,i)=>({weight:String(weight),i})).filter(x=>x.weight!=='0');
+  const equation=target+' = '+dependenceExpression(c.pesos,names,String);
+  const parts=[mTile(target,c.objetivo),op('=')];
+  for (const [idx,{weight,i}] of active.entries()) {
+    if (idx) parts.push(op('+'));
+    if (weight!=='1') parts.push(op('('+weight+') ·'));
+    parts.push(mTile(names[i],A.map(row=>[row[i]])));
+  }
+  if (!active.length) parts.push(mTile('Vector cero',c.reconstruido));
+  else parts.push(op('='),mTile('Vector reconstruido',c.reconstruido));
+  return formula(equation)+line(...parts)+note(active.length?'El vector reconstruido coincide con '+target+' en todas sus componentes.':'El vector elegido es el vector cero; equivale a una combinación con todos los pesos nulos (suma vacía si no hay otros vectores).');
+}
+function dependenceProof(a) {
+  const r=a.resolucion, p=r.prueba, A=r.matriz_original.map(row=>row.slice(0,-1));
+  const exactNote=decimal?note('Las igualdades y los cálculos por componentes se escriben con fracciones exactas; los valores de las matrices pueden mostrarse redondeados.'):'';
+  let text=dependenceRank(a)+'<h3>Solución '+(a.independiente?'trivial':'paramétrica')+'</h3>'+dependenceSolution(a);
+  if (a.independiente) return text+'<h3>Verificación algebraica</h3>'+
+    line(mTile('Forma reducida [A | 0]',r.matriz_reducida,{split:a.cantidad,mark:(i,j)=>r.pivotes.some(([u,v])=>u===i&&v===j)?'ax-path':''}))+
+    line(mTile('A',A),op('·'),mTile('α',col(p.x)),op('='),mTile('Aα',p.Ax),op('='),mTile('0',p.b))+
+    note('La forma reducida tiene un pivote en cada columna de A. Así se demuestra la unicidad de α = 0; el producto por el vector cero, por sí solo, no demostraría independencia.')+
+    '<div class="ax-dep-conclusion"><h3>Conclusión</h3>'+note('El conjunto de '+a.cantidad+' vectores en ℝ'+superscript(a.dimension)+' es linealmente independiente. Su rango es '+a.rango+', igual al número de vectores, y no hay variables libres. No existe una relación de dependencia no trivial ni un vector que sea combinación lineal de los restantes.')+'</div>';
+  const certificates=a.certificados;
+  text+='<h3>Relación'+(certificates.length>1?'es':'')+' de dependencia no trivial'+(certificates.length>1?'es':'')+'</h3>'+
+    note('Para cada relación se fija un parámetro en 1 y los demás en 0. Cada vector de coeficientes es no nulo. '+(certificates.length===1?'Esta dirección forma':'Estas direcciones forman')+' una base de las soluciones de Aα = 0.')+exactNote;
+  certificates.forEach((c,i)=>{
+    const target=a.generadores[c.columna];
+    const assignments=certificates.map((_,j)=>parameter(j)+' = '+(i===j?'1':'0')).join(', ');
+    const equation=dependenceExpression(c.coeficientes,a.generadores,String)+' = 0';
+    text+='<div class="ax-case"><h4>Relación '+(i+1)+' · '+h(assignments)+'</h4>'+
+      formula('α = ('+c.coeficientes.join(', ')+') ≠ 0')+formula(equation)+
+      '<h4>Verificación algebraica</h4>'+
+      line(mTile('A',A),op('·'),mTile('Coeficientes α',col(c.coeficientes)),op('='),mTile('Aα',p.imagenes[i]),op('='),mTile('0',p.b))+
+      componentChecks(A,c,p.imagenes[i])+
+      note('Todas las componentes de la combinación son cero; la relación es válida.')+
+      '<h4>Expresar '+h(target)+' como combinación lineal de los restantes</h4>'+
+      note('Despeja '+target+' en la relación anterior. Su coeficiente es '+c.coeficientes[c.columna]+', distinto de cero.')+
+      dependenceReconstruction(A,c,a.generadores)+'</div>';
+  });
+  const example=certificates[0], equality=a.generadores[example.columna]+' = '+dependenceExpression(example.pesos,a.generadores,String);
+  return text+note('Cada dirección fue verificada exactamente: Aα = 0. Toda combinación lineal de estas direcciones también satisface el sistema homogéneo.')+
+    '<div class="ax-dep-conclusion"><h3>Conclusión</h3>'+note('El conjunto de '+a.cantidad+' vectores en ℝ'+superscript(a.dimension)+' es linealmente dependiente: su rango es '+a.rango+', inferior a '+a.cantidad+', y posee '+a.nulidad+' variable'+(a.nulidad===1?' libre':'s libres')+'. El sistema homogéneo admite soluciones no triviales. Por ejemplo, la relación '+equality+' demuestra que un vector es combinación lineal de los restantes.')+'</div>';
+}
+
 function detStages(r) {
   const d=r.datos,A=r.matriz_original,n=A.length;
   if (r.metodo==='sarrus') {
@@ -278,7 +393,7 @@ function fullProof(r) {
       return mTile(r.nombre+'⁻¹',r.resultado)+line(mTile(r.nombre+' · '+r.nombre+'⁻¹',r.producto_a_inversa),op(r.verificacion?'=':'≠'),mTile('I',identity(r.resultado.length)),op(r.verificacion?'=':'≠'),mTile(r.nombre+'⁻¹ · '+r.nombre,r.producto_inversa_a))+
         inverseVerification(r);
     case 'combinacion': return comboProof(r);
-    case 'analisis': return r.analisis.map(a=>'<div class="ax-case">'+comboProof(a)+'</div>').join('');
+    case 'analisis': return dependenceProof(r);
     case 'determinante': {
       const vals=Object.entries(r.valores_metodos).map(([k,v])=>'<div><span>'+h(detName[k])+'</span><strong>'+h(number(v))+'</strong></div>').join('');
       const times=Object.entries(r.rendimiento?.tiempos||{}).map(([k,v])=>h(detName[k])+' '+(v*1000).toFixed(4)+' ms').join(' · ');
@@ -301,7 +416,7 @@ export function lesson(r) {
     case 'inversa': title=r.invertible?'Matriz invertible':'Matriz singular'; steps=rowStages(r); break;
     case 'expresion': title=r.comparacion==null?'Resultado de '+r.expresion:r.comparacion?'Igualdad verdadera':'Igualdad falsa'; steps=expressionStages(r); break;
     case 'combinacion': title=r.es_combinacion?'El vector admite una combinación lineal':'El vector queda fuera del espacio generado'; steps=comboStages(r); break;
-    case 'analisis': title=r.analisis.some(a=>a.es_combinacion)?'Conjunto linealmente dependiente':'Conjunto linealmente independiente'; steps=r.analisis.flatMap(comboStages); break;
+    case 'analisis': title=r.independiente?'Conjunto linealmente independiente':'Conjunto linealmente dependiente'; steps=dependenceStages(r); break;
     case 'determinante': title='det(A) = '+number(r.determinante); steps=detStages(r); break;
   }
   return {title, steps, proof:()=>fullProof(r)};
